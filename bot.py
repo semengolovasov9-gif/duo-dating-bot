@@ -1,6 +1,5 @@
 
 import os
-import html
 import sqlite3
 import logging
 
@@ -19,21 +18,27 @@ from telegram.ext import (
     filters,
 )
 
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    level=logging.INFO,
+)
+log = logging.getLogger(__name__)
 
-DB_NAME = "duo.db"
+TOKEN = os.getenv("BOT_TOKEN")
+DB = "duo.db"
 
-MENU = [
-    ["❤️ Создать анкету", "🔎 Смотреть анкеты"],
-    ["💌 Мои симпатии", "👤 Мой профиль"],
-    ["ℹ️ Помощь"],
-]
+MENU = ReplyKeyboardMarkup(
+    [
+        ["👤 Моя анкета", "🔎 Смотреть анкеты"],
+        ["❤️ Мои симпатии", "💕 Взаимные симпатии"],
+        ["ℹ️ Помощь"],
+    ],
+    resize_keyboard=True,
+)
 
 
 def connect():
-    db = sqlite3.connect(DB_NAME)
-    db.row_factory = sqlite3.Row
-    return db
+    return sqlite3.connect(DB)
 
 
 def init_db():
@@ -51,326 +56,498 @@ def init_db():
                 about TEXT
             )
         """)
-
         db.execute("""
             CREATE TABLE IF NOT EXISTS likes (
-                user_id INTEGER NOT NULL,
-                target_id INTEGER NOT NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                PRIMARY KEY (user_id, target_id)
-            )
-        """)
-
-        db.execute("""
-            CREATE TABLE IF NOT EXISTS skips (
-                user_id INTEGER NOT NULL,
-                target_id INTEGER NOT NULL,
-                PRIMARY KEY (user_id, target_id)
+                liker_id INTEGER,
+                liked_id INTEGER,
+                UNIQUE(liker_id, liked_id)
             )
         """)
 
 
 def get_profile(user_id):
     with connect() as db:
-        row = db.execute(
+        return db.execute(
             "SELECT * FROM profiles WHERE user_id = ?",
-            (user_id,)
+            (user_id,),
         ).fetchone()
-        return dict(row) if row else None
 
 
 def save_profile(user_id, data):
     with connect() as db:
         db.execute("""
-            INSERT INTO profiles
-            (user_id, name, age, gender, city, seeking,
-             purpose, photo, about)
+            INSERT OR REPLACE INTO profiles
+            (user_id, name, age, gender, city, seeking, purpose, photo, about)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT(user_id) DO UPDATE SET
-            name=excluded.name,
-            age=excluded.age,
-            gender=excluded.gender,
-            city=excluded.city,
-            seeking=excluded.seeking,
-            purpose=excluded.purpose,
-            photo=excluded.photo,
-            about=excluded.about
-        """, (
-            user_id,
-            data["name"],
-            data["age"],
-            data["gender"],
-            data["city"],
-            data["seeking"],
-            data["purpose"],
-            data.get("photo"),
-            data["about"],
-        ))
+        """, (user_id, *data))
 
 
-def get_candidates(user_id):
+def main_menu_text():
+    return "Выбери действие в меню 👇"
+
+
+async def show_menu(update):
+    await update.message.reply_text(main_menu_text(), reply_markup=MENU)
+
+
+async def start_registration(update, context):
+    context.user_data["registration"] = {}
+    context.user_data["step"] = "consent"
+    keyboard = ReplyKeyboardMarkup(
+        [["Мне есть 18 лет — продолжить"]],
+        resize_keyboard=True,
+        one_time_keyboard=True,
+    )
+    await update.message.reply_text(
+        "❤️ Добро пожаловать в DUO!\n\n"
+        "Перед регистрацией подтверди, что тебе уже исполнилось 18 лет.",
+        reply_markup=keyboard,
+    )
+
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    if get_profile(user_id):
+        await update.message.reply_text(
+            "❤️ С возвращением в DUO!",
+            reply_markup=MENU,
+        )
+    else:
+        await start_registration(update, context)
+
+
+async def profile_command(update, context):
+    profile = get_profile(update.effective_user.id)
+    if not profile:
+        await start_registration(update, context)
+        return
+    await send_profile(update, profile)
+
+
+async def send_profile(update, profile):
+    _, name, age, gender, city, seeking, purpose, photo, about = profile
+    caption = (
+        f"👤 {name}, {age}\n"
+        f"Пол: {gender}\n"
+        f"Город: {city}\n"
+        f"Кого ищет: {seeking}\n"
+        f"Цель: {purpose}\n\n"
+        f"О себе: {about or 'Пока не указано'}"
+    )
+    if photo:
+        await update.message.reply_photo(
+            photo=photo,
+            caption=caption,
+            reply_markup=MENU,
+        )
+    else:
+        await update.message.reply_text(caption, reply_markup=MENU)
+
+
+async def registration_message(update, context):
+    step = context.user_data.get("step")
+    if not step:
+        return False
+
+    text = (update.message.text or "").strip()
+    data = context.user_data.setdefault("registration", {})
+
+    if step == "consent":
+        if text != "Мне есть 18 лет — продолжить":
+            await update.message.reply_text(
+                "Регистрация доступна только с 18 лет."
+            )
+            return True
+        context.user_data["step"] = "name"
+        await update.message.reply_text("Как тебя зовут?")
+        return True
+
+    if step == "name":
+        if len(text) < 2 or len(text) > 40:
+            await update.message.reply_text("Введи имя от 2 до 40 символов.")
+            return True
+        data["name"] = text
+        context.user_data["step"] = "age"
+        await update.message.reply_text("Сколько тебе лет?")
+        return True
+
+    if step == "age":
+        try:
+            age = int(text)
+        except ValueError:
+            await update.message.reply_text("Введи возраст числом.")
+            return True
+        if age < 18 or age > 100:
+            await update.message.reply_text(
+                "В DUO регистрация доступна с 18 до 100 лет."
+            )
+            return True
+        data["age"] = age
+        context.user_data["step"] = "gender"
+        await update.message.reply_text(
+            "Укажи свой пол:\nМужчина или Женщина"
+        )
+        return True
+
+    if step == "gender":
+        value = text.lower()
+        if value not in ("мужчина", "женщина"):
+            await update.message.reply_text(
+                "Напиши «Мужчина» или «Женщина»."
+            )
+            return True
+        data["gender"] = "Мужчина" if value == "мужчина" else "Женщина"
+        context.user_data["step"] = "city"
+        await update.message.reply_text("В каком ты городе?")
+        return True
+
+    if step == "city":
+        if len(text) < 2 or len(text) > 60:
+            await update.message.reply_text("Укажи название города.")
+            return True
+        data["city"] = text
+        context.user_data["step"] = "seeking"
+        await update.message.reply_text(
+            "Кого хочешь найти?\nМужчин, Женщин или Всех"
+        )
+        return True
+
+    if step == "seeking":
+        value = text.lower()
+        choices = {
+            "мужчин": "Мужчин",
+            "женщин": "Женщин",
+            "всех": "Всех",
+        }
+        if value not in choices:
+            await update.message.reply_text(
+                "Выбери: Мужчин, Женщин или Всех."
+            )
+            return True
+        data["seeking"] = choices[value]
+        context.user_data["step"] = "purpose"
+        await update.message.reply_text(
+            "Какая цель знакомства?\n"
+            "Дружба, Общение или Серьёзные отношения"
+        )
+        return True
+
+    if step == "purpose":
+        choices = {
+            "дружба": "Дружба",
+            "общение": "Общение",
+            "серьёзные отношения": "Серьёзные отношения",
+        }
+        value = text.lower()
+        if value not in choices:
+            await update.message.reply_text(
+                "Выбери: Дружба, Общение или Серьёзные отношения."
+            )
+            return True
+        data["purpose"] = choices[value]
+        context.user_data["step"] = "photo"
+        await update.message.reply_text(
+            "Пришли свою фотографию 📸\n"
+            "Или напиши «Пропустить»."
+        )
+        return True
+
+    if step == "photo":
+        if text.lower() not in ("пропустить", "пропуск"):
+            await update.message.reply_text(
+                "Пришли фотографию или напиши «Пропустить»."
+            )
+            return True
+        data["photo"] = None
+        context.user_data["step"] = "about"
+        await update.message.reply_text("Расскажи немного о себе.")
+        return True
+
+    if step == "about":
+        data["about"] = text[:500]
+        await finish_registration(update, context)
+        return True
+
+    return False
+
+
+async def registration_photo(update, context):
+    if context.user_data.get("step") == "photo":
+        photo = update.message.photo[-1].file_id
+        context.user_data["registration"]["photo"] = photo
+        context.user_data["step"] = "about"
+        await update.message.reply_text("Отлично! Теперь расскажи немного о себе.")
+        return True
+    return False
+
+
+async def finish_registration(update, context):
+    data = context.user_data["registration"]
+    values = [
+        data["name"],
+        data["age"],
+        data["gender"],
+        data["city"],
+        data["seeking"],
+        data["purpose"],
+        data.get("photo"),
+        data["about"],
+    ]
+    save_profile(update.effective_user.id, values)
+    context.user_data.pop("step", None)
+    context.user_data.pop("registration", None)
+    await update.message.reply_text(
+        "🎉 Твоя анкета создана!\n\nДобро пожаловать в DUO ❤️",
+        reply_markup=MENU,
+    )
+
+
+def candidates_for(user_id):
     me = get_profile(user_id)
     if not me:
         return []
-
+    seeking = me[6]
     with connect() as db:
         rows = db.execute("""
-            SELECT p.*
-            FROM profiles p
-            WHERE p.user_id != ?
-              AND p.age >= 18
-              AND (
-                p.user_id NOT IN (
-                    SELECT target_id FROM likes WHERE user_id = ?
-                )
-              )
-              AND (
-                p.user_id NOT IN (
-                    SELECT target_id FROM skips WHERE user_id = ?
-                )
-              )
-            ORDER BY p.user_id DESC
-        """, (user_id, user_id, user_id)).fetchall()
+            SELECT * FROM profiles
+            WHERE user_id != ?
+            AND user_id NOT IN (
+                SELECT liked_id FROM likes WHERE liker_id = ?
+            )
+        """, (user_id, user_id)).fetchall()
 
-    candidates = []
+    result = []
     for row in rows:
-        person = dict(row)
-
-        if me["seeking"] != "Не имеет значения":
-            expected_gender = (
-                "Мужской" if me["seeking"] == "Мужчину"
-                else "Женский"
-            )
-            if person["gender"] != expected_gender:
-                continue
-
-        if person["seeking"] != "Не имеет значения":
-            expected_gender = (
-                "Мужской" if person["seeking"] == "Мужчину"
-                else "Женский"
-            )
-            if me["gender"] != expected_gender:
-                continue
-
-        candidates.append(person)
-
-    return candidates
+        gender = row[3]
+        if seeking == "Всех" or gender == seeking[:-1] + "а":
+            result.append(row)
+        elif seeking == "Мужчин" and gender == "Мужчина":
+            result.append(row)
+        elif seeking == "Женщин" and gender == "Женщина":
+            result.append(row)
+    return result
 
 
 async def show_candidate(update, context, edit=False):
     user_id = update.effective_user.id
-    candidates = get_candidates(user_id)
-
-    if not candidates:
-        message = (
-            "Пока новых анкет нет ❤️\n\n"
-            "Пригласи друзей в DUO, чтобы знакомиться!"
-        )
-        if edit:
-            await update.edit_message_text(message)
-        else:
-            await update.message.reply_text(message)
-        return
-
+    candidates = candidates_for(user_id)
     index = context.user_data.get("candidate_index", 0)
 
     if index >= len(candidates):
-        context.user_data["candidate_index"] = 0
-        index = 0
-
-    person = candidates[index]
-    context.user_data["candidate_id"] = person["user_id"]
-
-    text = (
-        f"👤 <b>{html.escape(person['name'])}</b>, "
-        f"{person['age']}\n"
-        f"📍 {html.escape(person['city'])}\n"
-        f"❤️ {html.escape(person['purpose'])}\n\n"
-        f"📝 {html.escape(person['about'])}"
-    )
-
-    buttons = InlineKeyboardMarkup([
-        [
-            InlineKeyboardButton(
-                "❤️ Нравится",
-                callback_data=f"like:{person['user_id']}"
-            ),
-            InlineKeyboardButton(
-                "⏭ Дальше",
-                callback_data=f"skip:{person['user_id']}"
-            )
-        ]
-    ])
-
-    if edit:
-        try:
-            await update.edit_message_text(
-                text,
-                reply_markup=buttons,
-                parse_mode="HTML"
-            )
-        except Exception:
-            await update.message.reply_text(
-                text,
-                reply_markup=buttons,
-                parse_mode="HTML"
-            )
+        message = "Пока больше нет подходящих анкет. Загляни позже ❤️"
+        if edit and update.callback_query:
+            await update.callback_query.edit_message_text(message)
+        else:
+            await update.message.reply_text(message, reply_markup=MENU)
         return
 
-    if person["photo"]:
-        await update.message.reply_photo(
-            photo=person["photo"],
-            caption=text,
-            reply_markup=buttons,
-            parse_mode="HTML"
-        )
+    candidate = candidates[index]
+    _, name, age, gender, city, seeking, purpose, photo, about = candidate
+    caption = (
+        f"❤️ {name}, {age}\n"
+        f"📍 {city}\n"
+        f"🎯 {purpose}\n\n"
+        f"{about or 'О себе пока ничего не указано'}"
+    )
+    keyboard = InlineKeyboardMarkup([[
+        InlineKeyboardButton("❤️ Нравится", callback_data=f"like:{candidate[0]}"),
+        InlineKeyboardButton("⏭ Дальше", callback_data=f"skip:{candidate[0]}"),
+    ]])
+
+    if edit and update.callback_query:
+        try:
+            await update.callback_query.edit_message_caption(
+                caption=caption,
+                reply_markup=keyboard,
+            )
+        except Exception:
+            try:
+                await update.callback_query.edit_message_text(
+                    caption,
+                    reply_markup=keyboard,
+                )
+            except Exception:
+                if photo:
+                    await update.callback_query.message.reply_photo(
+                        photo=photo, caption=caption, reply_markup=keyboard
+                    )
+                else:
+                    await update.callback_query.message.reply_text(
+                        caption, reply_markup=keyboard
+                    )
     else:
-        await update.message.reply_text(
-            text,
-            reply_markup=buttons,
-            parse_mode="HTML"
-        )
+        if photo:
+            await update.message.reply_photo(
+                photo=photo, caption=caption, reply_markup=keyboard
+            )
+        else:
+            await update.message.reply_text(caption, reply_markup=keyboard)
 
 
-async def handle_vote(update, context):
+async def search_command(update, context):
+    if not get_profile(update.effective_user.id):
+        await start_registration(update, context)
+        return
+    context.user_data["candidate_index"] = 0
+    await show_candidate(update, context)
+
+
+async def vote_callback(update, context):
     query = update.callback_query
     await query.answer()
-
     action, target = query.data.split(":")
     target_id = int(target)
     user_id = query.from_user.id
 
-    if user_id == target_id:
-        await query.answer("Нельзя выбрать себя!", show_alert=True)
-        return
-
-    if not get_profile(user_id):
-        await query.message.reply_text(
-            "Сначала создай свою анкету через меню."
-        )
-        return
-
-    target_profile = get_profile(target_id)
-    if not target_profile:
-        await query.message.reply_text("Эта анкета больше недоступна.")
-        return
-
-    with connect() as db:
-        if action == "like":
+    if action == "like":
+        with connect() as db:
             db.execute(
-                "INSERT OR IGNORE INTO likes (user_id, target_id) VALUES (?, ?)",
-                (user_id, target_id)
+                "INSERT OR IGNORE INTO likes (liker_id, liked_id) VALUES (?, ?)",
+                (user_id, target_id),
             )
-
             mutual = db.execute(
-                "SELECT 1 FROM likes WHERE user_id = ? AND target_id = ?",
-                (target_id, user_id)
+                "SELECT 1 FROM likes WHERE liker_id = ? AND liked_id = ?",
+                (target_id, user_id),
             ).fetchone()
 
-            if mutual:
-                await query.message.reply_text(
-                    "💕 У вас взаимная симпатия!\n"
-                    "Вы понравились друг другу!"
-                )
-                try:
-                    await context.bot.send_message(
-                        chat_id=target_id,
-                        text=(
-                            "💕 У тебя новая взаимная симпатия в DUO!\n"
-                            "Вы понравились друг другу."
-                        )
-                    )
-                except Exception:
-                    pass
-            else:
-                try:
-                    await context.bot.send_message(
-                        chat_id=target_id,
-                        text="❤️ Кто-то поставил тебе лайк в DUO!"
-                    )
-                except Exception:
-                    pass
-
-        elif action == "skip":
-            db.execute(
-                "INSERT OR IGNORE INTO skips (user_id, target_id) VALUES (?, ?)",
-                (user_id, target_id)
+        if mutual:
+            await query.message.reply_text(
+                "💕 Это взаимная симпатия! Вы понравились друг другу."
             )
+            try:
+                await context.bot.send_message(
+                    target_id,
+                    "💕 У вас взаимная симпатия в DUO! Загляни в свои симпатии.",
+                )
+            except Exception:
+                pass
+        else:
+            try:
+                await context.bot.send_message(
+                    target_id,
+                    "❤️ Кому-то понравилась твоя анкета в DUO!",
+                )
+            except Exception:
+                pass
 
     context.user_data["candidate_index"] = (
         context.user_data.get("candidate_index", 0) + 1
     )
-
     await show_candidate(update, context, edit=True)
 
 
-async def show_likes(update, context):
+async def likes_command(update, context):
     user_id = update.effective_user.id
-
     with connect() as db:
         rows = db.execute("""
-            SELECT p.*
-            FROM likes l
-            JOIN profiles p ON p.user_id = l.user_id
-            WHERE l.target_id = ?
-            ORDER BY l.created_at DESC
+            SELECT profiles.name, profiles.age, profiles.city, likes.liker_id
+            FROM likes
+            JOIN profiles ON profiles.user_id = likes.liker_id
+            WHERE likes.liked_id = ?
         """, (user_id,)).fetchall()
 
     if not rows:
         await update.message.reply_text(
-            "💌 Пока симпатий нет. Всё впереди!"
+            "Пока никто не поставил тебе лайк ❤️",
+            reply_markup=MENU,
         )
         return
 
+    text = "❤️ Тебе поставили лайк:\n\n"
+    for name, age, city, liker_id in rows:
+        text += f"• {name}, {age} — {city}\n"
+    await update.message.reply_text(text, reply_markup=MENU)
+
+
+async def matches_command(update, context):
+    user_id = update.effective_user.id
+    with connect() as db:
+        rows = db.execute("""
+            SELECT profiles.name, profiles.age, profiles.city
+            FROM likes AS a
+            JOIN likes AS b
+              ON a.liker_id = b.liked_id AND a.liked_id = b.liker_id
+            JOIN profiles ON profiles.user_id = a.liked_id
+            WHERE a.liker_id = ?
+        """, (user_id,)).fetchall()
+
+    if not rows:
+        await update.message.reply_text(
+            "Пока взаимных симпатий нет. Не сдавайся! ❤️",
+            reply_markup=MENU,
+        )
+        return
+
+    text = "💕 Ваши взаимные симпатии:\n\n"
+    for name, age, city in rows:
+        text += f"• {name}, {age} — {city}\n"
+    await update.message.reply_text(text, reply_markup=MENU)
+
+
+async def help_command(update, context):
     await update.message.reply_text(
-        f"💌 Тебе поставили лайк: {len(rows)}"
+        "ℹ️ DUO — знакомства для пользователей от 18 лет.\n\n"
+        "Создай анкету, смотри анкеты других пользователей, "
+        "ставь лайки и находи взаимные симпатии ❤️",
+        reply_markup=MENU,
     )
 
-    for row in rows:
-        person = dict(row)
-        text = (
-            f"👤 {html.escape(person['name'])}, "
-            f"{person['age']}\n"
-            f"📍 {html.escape(person['city'])}"
+
+async def handle_text(update, context):
+    if await registration_message(update, context):
+        return
+
+    text = update.message.text
+    if text == "👤 Моя анкета":
+        await profile_command(update, context)
+    elif text == "🔎 Смотреть анкеты":
+        await search_command(update, context)
+    elif text == "❤️ Мои симпатии":
+        await likes_command(update, context)
+    elif text == "💕 Взаимные симпатии":
+        await matches_command(update, context)
+    elif text == "ℹ️ Помощь":
+        await help_command(update, context)
+    else:
+        await update.message.reply_text(
+            "Выбери действие в меню 👇",
+            reply_markup=MENU,
         )
 
-        mutual = False
-        with connect() as db:
-            mutual = db.execute(
-                "SELECT 1 FROM likes WHERE user_id = ? AND target_id = ?",
-                (user_id, person["user_id"])
-            ).fetchone() is not None
 
-        if mutual:
-            text += "\n💕 Взаимная симпатия"
-
-        if person["photo"]:
-            await update.message.reply_photo(
-                photo=person["photo"],
-                caption=text
-            )
-        else:
-            await update.message.reply_text(text)
-
-
-async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    context.user_data.clear()
-
+async def handle_photo(update, context):
+    if await registration_photo(update, context):
+        return
     await update.message.reply_text(
-        "❤️ Добро пожаловать в DUO!\n\n"
-        "Знакомься, общайся и находи близких по духу людей!\n"
-        "Сервис предназначен для пользователей от 18 лет.",
-        reply_markup=ReplyKeyboardMarkup(
-            MENU, resize_keyboard=True
-        )
+        "Чтобы изменить анкету, воспользуйся командой /profile."
     )
 
-    if not get_profile(update.effective_user.id):
-        await begin_registration(update, context)
+
+def main():
+    if not TOKEN:
+        raise RuntimeError("Не задана переменная BOT_TOKEN")
+
+    init_db()
+    app = Application.builder().token(TOKEN).build()
+
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("profile", profile_command))
+    app.add_handler(CommandHandler("search", search_command))
+    app.add_handler(CommandHandler("likes", likes_command))
+    app.add_handler(CommandHandler("matches", matches_command))
+    app.add_handler(CommandHandler("help", help_command))
+
+    app.add_handler(CallbackQueryHandler(vote_callback, pattern=r"^(like|skip):"))
+    app.add_handler(MessageHandler(filters.PHOTO, handle_photo))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text))
+
+    log.info("DUO bot started")
+    app.run_polling()
 
 
-async def begin_registration(update, context):
-    context.user_data.clear()
+if __name__ == "__main__":
+    main()
+er_data.clear()
     context.user_data["step"] = "consent"
 
     await update.effective_message.reply_text(
