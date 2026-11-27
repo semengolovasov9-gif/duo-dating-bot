@@ -1166,6 +1166,7 @@ else:
         "❤️ Лайк отправлен!"
     )
 
+
         elif action == "skip":
             con = db()
             cur = con.cursor()
