@@ -1029,6 +1029,7 @@ async def handle_photo(update, context):
 
 # ---------------- ПОДКЛЮЧЕНИЕ ОБРАБОТЧИКОВ ----------------
 
+
 def register_handlers(app: Application):
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("profile", profile_command))
@@ -1039,7 +1040,7 @@ def register_handlers(app: Application):
 
     app.add_handler(CallbackQueryHandler(callback_handler))
     app.add_handler(MessageHandler(filters.PHOTO, handle_photo))
-        app.add_handler(
+    app.add_handler(
         MessageHandler(
             filters.TEXT & ~filters.COMMAND,
             handle_text,
@@ -1064,4 +1065,5 @@ class _BotMessageProxy:
             chat_id=self.chat_id,
             photo=photo,
             **kwargs,
-    )
+        )
+        
