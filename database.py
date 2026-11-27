@@ -49,6 +49,19 @@ def init_db():
             )
         """)
 
+        # Таблица жалоб
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS reports (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                reporter_id INTEGER NOT NULL,
+                target_id INTEGER NOT NULL,
+                reason TEXT NOT NULL,
+                details TEXT DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'new',
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
 
 def get_profile(user_id):
     with connect() as conn:
@@ -206,4 +219,24 @@ def get_candidates(user_id, min_age, max_age):
         )).fetchall()
 
         return [dict(row) for row in rows]
-      
+
+
+# ---------------- ЖАЛОБЫ ----------------
+
+def save_report(reporter_id, target_id, reason, details=""):
+    with connect() as conn:
+        conn.execute("""
+            INSERT INTO reports (
+                reporter_id,
+                target_id,
+                reason,
+                details
+            )
+            VALUES (?, ?, ?, ?)
+        """, (
+            reporter_id,
+            target_id,
+            reason,
+            details,
+        ))
+             
