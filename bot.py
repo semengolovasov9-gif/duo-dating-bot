@@ -433,11 +433,12 @@ async def accept_age_range(message, context, min_age, max_age):
 
 
 async def show_candidate(message, user_id, context):
+    user_id = message.from_user.id
     viewer = get_profile(user_id)
 
     if not viewer:
         await message.reply_text(
-            "Сначала создай анкету командой /start."
+            "Анкета не найдена. Напиши /profile для проверки."
         )
         return
 
