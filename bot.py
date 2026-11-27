@@ -1108,15 +1108,63 @@ async def callback_handler(update, context):
             con.commit()
             con.close()
 
-            if mutual:
-                await query.message.reply_text(
-                    "💕 Это взаимная симпатия! "
-                    "Вы понравились друг другу."
-                )
-            else:
-                await query.message.reply_text(
-                    "❤️ Лайк отправлен!"
-                )
+            
+if mutual:
+    target_profile = get_profile(target_id)
+
+    # Получаем Telegram username пользователя
+    try:
+        target_chat = await context.bot.get_chat(target_id)
+        username = target_chat.username
+    except Exception:
+        username = None
+
+    # Формируем ссылку на Telegram
+    if username:
+        telegram_url = f"https://t.me/{username}"
+        button_text = "💬 Написать в Telegram"
+    else:
+        telegram_url = f"tg://user?id={target_id}"
+        button_text = "👤 Открыть профиль в Telegram"
+
+    keyboard = InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton(
+                button_text,
+                url=telegram_url,
+            )
+        ]
+    ])
+
+    if target_profile:
+        await query.message.reply_text(
+            "💕 <b>У вас взаимная симпатия!</b>\n\n"
+            "Вы понравились друг другу ❤️\n"
+            "Теперь можете познакомиться поближе!",
+            parse_mode="HTML",
+        )
+
+        if target_profile[7]:
+            await query.message.reply_photo(
+                photo=target_profile[7],
+                caption="💕 Ваш новый взаимный лайк!",
+            )
+
+        await query.message.reply_text(
+            profile_text(target_profile),
+            parse_mode="HTML",
+            reply_markup=keyboard,
+        )
+    else:
+        await query.message.reply_text(
+            "💕 У вас взаимная симпатия!",
+            reply_markup=keyboard,
+        )
+
+else:
+    await query.message.reply_text(
+        "❤️ Лайк отправлен!"
+    )
 
         elif action == "skip":
             con = db()
