@@ -1039,13 +1039,15 @@ def register_handlers(app: Application):
 
     app.add_handler(CallbackQueryHandler(callback_handler))
     app.add_handler(MessageHandler(filters.PHOTO, handle_photo))
-    app.add_handler(
+        app.add_handler(
         MessageHandler(
             filters.TEXT & ~filters.COMMAND,
             handle_text,
         )
-  )
-                 class _BotMessageProxy:
+    )
+
+
+class _BotMessageProxy:
     def __init__(self, bot, chat_id):
         self.bot = bot
         self.chat_id = chat_id
@@ -1062,4 +1064,4 @@ def register_handlers(app: Application):
             chat_id=self.chat_id,
             photo=photo,
             **kwargs,
-  ) 
+    )
