@@ -1,5 +1,6 @@
 
 import sqlite3
+from datetime import datetime, timedelta, timezone
 
 DB_NAME = "duo.db"
 
@@ -49,16 +50,23 @@ def init_db():
             )
         """)
 
-        # Таблица жалоб
+        # Подписки DUO Premium
         conn.execute("""
-            CREATE TABLE IF NOT EXISTS reports (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                reporter_id INTEGER NOT NULL,
-                target_id INTEGER NOT NULL,
-                reason TEXT NOT NULL,
-                details TEXT DEFAULT '',
-                status TEXT NOT NULL DEFAULT 'new',
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            CREATE TABLE IF NOT EXISTS premium_subscriptions (
+                user_id INTEGER PRIMARY KEY,
+                expires_at TEXT NOT NULL
+            )
+        """)
+
+        # История платежей
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS premium_payments (
+                payment_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                telegram_charge_id TEXT UNIQUE NOT NULL,
+                amount INTEGER NOT NULL,
+                currency TEXT NOT NULL,
+                paid_at TEXT NOT NULL
             )
         """)
 
@@ -221,22 +229,88 @@ def get_candidates(user_id, min_age, max_age):
         return [dict(row) for row in rows]
 
 
-# ---------------- ЖАЛОБЫ ----------------
+# ==============================
+# DUO PREMIUM
+# ==============================
 
-def save_report(reporter_id, target_id, reason, details=""):
+def is_premium(user_id):
     with connect() as conn:
+        row = conn.execute("""
+            SELECT expires_at FROM premium_subscriptions
+            WHERE user_id = ?
+        """, (user_id,)).fetchone()
+
+        if not row:
+            return False
+
+        expires_at = datetime.fromisoformat(row["expires_at"])
+
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+
+        return expires_at > datetime.now(timezone.utc)
+
+
+def get_premium_expiry(user_id):
+    with connect() as conn:
+        row = conn.execute("""
+            SELECT expires_at FROM premium_subscriptions
+            WHERE user_id = ?
+        """, (user_id,)).fetchone()
+
+        return row["expires_at"] if row else None
+
+
+def activate_premium(user_id, telegram_charge_id, amount, currency):
+    now = datetime.now(timezone.utc)
+
+    with connect() as conn:
+        exists = conn.execute("""
+            SELECT 1 FROM premium_payments
+            WHERE telegram_charge_id = ?
+        """, (telegram_charge_id,)).fetchone()
+
+        if exists:
+            return False
+
+        row = conn.execute("""
+            SELECT expires_at FROM premium_subscriptions
+            WHERE user_id = ?
+        """, (user_id,)).fetchone()
+
+        if row:
+            current_expiry = datetime.fromisoformat(row["expires_at"])
+
+            if current_expiry.tzinfo is None:
+                current_expiry = current_expiry.replace(
+                    tzinfo=timezone.utc
+                )
+
+            start = max(now, current_expiry)
+        else:
+            start = now
+
+        new_expiry = start + timedelta(days=30)
+
         conn.execute("""
-            INSERT INTO reports (
-                reporter_id,
-                target_id,
-                reason,
-                details
+            INSERT INTO premium_payments (
+                user_id, telegram_charge_id, amount, currency, paid_at
             )
-            VALUES (?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?)
         """, (
-            reporter_id,
-            target_id,
-            reason,
-            details,
+            user_id,
+            telegram_charge_id,
+            amount,
+            currency,
+            now.isoformat()
         ))
-             
+
+        conn.execute("""
+            INSERT INTO premium_subscriptions (user_id, expires_at)
+            VALUES (?, ?)
+            ON CONFLICT(user_id)
+            DO UPDATE SET expires_at = excluded.expires_at
+        """, (user_id, new_expiry.isoformat()))
+
+    return True
+    
