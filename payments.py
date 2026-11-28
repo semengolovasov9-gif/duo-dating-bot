@@ -1,11 +1,13 @@
 
+import logging
+
 from telegram import (
     Update,
     LabeledPrice,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
 )
-
+from telegram.error import TelegramError
 from telegram.ext import (
     Application,
     CommandHandler,
@@ -19,22 +21,37 @@ from telegram.ext import (
 import database as db
 
 
+logger = logging.getLogger(__name__)
+
+
 # Настройки DUO Premium
+# 100 Stars — временная цена, её нужно согласовать перед запуском продаж.
 PREMIUM_PRICE_STARS = 100
 PREMIUM_DAYS = 30
+
+PREMIUM_PAYLOAD_PREFIX = "duo_premium_30d"
+
+
+def make_premium_payload(user_id: int) -> str:
+    return f"{PREMIUM_PAYLOAD_PREFIX}:{user_id}"
 
 
 async def premium_command(
     update: Update,
-    context: ContextTypes.DEFAULT_TYPE
+    context: ContextTypes.DEFAULT_TYPE,
 ):
-    user_id = update.effective_user.id
+    user = update.effective_user
+
+    if not user:
+        return
+
+    user_id = user.id
 
     keyboard = InlineKeyboardMarkup([
         [
             InlineKeyboardButton(
                 "👑 Купить DUO Premium",
-                callback_data="buy_premium"
+                callback_data="buy_premium",
             )
         ]
     ])
@@ -42,71 +59,121 @@ async def premium_command(
     if db.is_premium(user_id):
         expiry = db.get_premium_expiry(user_id)
 
-        await update.message.reply_text(
+        await update.effective_message.reply_text(
             "❤️ У тебя уже активен DUO Premium!\n\n"
             f"Дата окончания: {expiry}",
             reply_markup=keyboard,
         )
         return
 
-    await update.message.reply_text(
+    await update.effective_message.reply_text(
         "👑 DUO Premium\n\n"
         f"Стоимость: {PREMIUM_PRICE_STARS} ⭐\n"
         f"Срок действия: {PREMIUM_DAYS} дней\n\n"
-        "Возможности Premium:\n"
-        "❤️ Дополнительные возможности знакомств\n"
-        "🔎 Расширенный поиск\n"
-        "🔞 Доступ к режиму знакомств 18+ "
-        "при активном Premium у обоих пользователей\n\n"
-        "Режим 18+ доступен только совершеннолетним.\n"
-        "Оплата производится через Telegram Stars.",
+        "Подписка предоставляет доступ к дополнительным "
+        "возможностям DUO по мере их подключения.\n\n"
+        "Оплата производится через Telegram Stars.\n"
+        "Подписка не продлевается автоматически.",
         reply_markup=keyboard,
     )
 
 
 async def buy_premium(
     update: Update,
-    context: ContextTypes.DEFAULT_TYPE
+    context: ContextTypes.DEFAULT_TYPE,
 ):
     query = update.callback_query
+
+    if not query:
+        return
+
     await query.answer()
 
-    user_id = query.from_user.id
+    user = query.from_user
+    user_id = user.id
+
+    logger.info(
+        "DUO Premium: пользователь %s нажал кнопку покупки",
+        user_id,
+    )
 
     if db.is_premium(user_id):
         expiry = db.get_premium_expiry(user_id)
 
-        await query.message.reply_text(
-            "❤️ У тебя уже активен DUO Premium!\n"
-            f"Дата окончания: {expiry}"
+        await context.bot.send_message(
+            chat_id=user_id,
+            text=(
+                "❤️ У тебя уже активен DUO Premium!\n"
+                f"Дата окончания: {expiry}"
+            ),
         )
         return
 
-    await context.bot.send_invoice(
-        chat_id=user_id,
-        title="DUO Premium",
-        description="Подписка DUO Premium на 30 дней",
-        payload=f"duo_premium_30d:{user_id}",
-        provider_token="",
-        currency="XTR",
-        prices=[
-            LabeledPrice(
-                label="DUO Premium — 30 дней",
-                amount=PREMIUM_PRICE_STARS,
-            )
-        ],
-        start_parameter="duo-premium",
-    )
+    try:
+        await context.bot.send_invoice(
+            chat_id=user_id,
+            title="DUO Premium",
+            description=(
+                f"Подписка DUO Premium на {PREMIUM_DAYS} дней"
+            ),
+            payload=make_premium_payload(user_id),
+            provider_token="",
+            currency="XTR",
+            prices=[
+                LabeledPrice(
+                    label=f"DUO Premium — {PREMIUM_DAYS} дней",
+                    amount=PREMIUM_PRICE_STARS,
+                )
+            ],
+            start_parameter="duo-premium",
+        )
+
+        logger.info(
+            "DUO Premium: счёт отправлен пользователю %s",
+            user_id,
+        )
+
+    except TelegramError:
+        logger.exception(
+            "DUO Premium: Telegram не смог отправить счёт пользователю %s",
+            user_id,
+        )
+
+        await context.bot.send_message(
+            chat_id=user_id,
+            text=(
+                "Не удалось открыть оплату DUO Premium.\n\n"
+                "Попробуй ещё раз немного позже. "
+                "Если проблема повторится, обратись в поддержку."
+            ),
+        )
+
+    except Exception:
+        logger.exception(
+            "DUO Premium: непредвиденная ошибка при отправке счёта, user_id=%s",
+            user_id,
+        )
+
+        await context.bot.send_message(
+            chat_id=user_id,
+            text=(
+                "Произошла техническая ошибка при создании счёта. "
+                "Попробуй позже."
+            ),
+        )
 
 
 async def precheckout_handler(
     update: Update,
-    context: ContextTypes.DEFAULT_TYPE
+    context: ContextTypes.DEFAULT_TYPE,
 ):
     query = update.pre_checkout_query
 
-    expected_payload = (
-        f"duo_premium_30d:{query.from_user.id}"
+    if not query:
+        return
+
+    expected_payload = make_premium_payload(
+        query.from_user.id
     )
 
     if (
@@ -114,89 +181,143 @@ async def precheckout_handler(
         or query.currency != "XTR"
         or query.total_amount != PREMIUM_PRICE_STARS
     ):
+        logger.warning(
+            "DUO Premium: проверка платежа не пройдена, user_id=%s",
+            query.from_user.id,
+        )
+
         await query.answer(
             ok=False,
             error_message=(
                 "Не удалось проверить счёт. "
-                "Попробуй оформить оплату заново."
+                "Оформи покупку заново."
             ),
         )
         return
 
-    await query.answer(ok=True)
+    try:
+        await query.answer(ok=True)
+
+        logger.info(
+            "DUO Premium: предварительная проверка платежа пройдена, user_id=%s",
+            query.from_user.id,
+        )
+
+    except TelegramError:
+        logger.exception(
+            "DUO Premium: ошибка подтверждения предварительного платежа"
+        )
 
 
 async def successful_payment_handler(
     update: Update,
-    context: ContextTypes.DEFAULT_TYPE
+    context: ContextTypes.DEFAULT_TYPE,
 ):
-    payment = update.message.successful_payment
-    user_id = update.effective_user.id
+    message = update.effective_message
+    user = update.effective_user
 
-    expected_payload = (
-        f"duo_premium_30d:{user_id}"
-    )
+    if not message or not message.successful_payment or not user:
+        return
+
+    payment = message.successful_payment
+    user_id = user.id
+
+    expected_payload = make_premium_payload(user_id)
 
     if (
         payment.invoice_payload != expected_payload
         or payment.currency != "XTR"
         or payment.total_amount != PREMIUM_PRICE_STARS
     ):
-        await update.message.reply_text(
-            "Не удалось подтвердить параметры платежа.\n"
+        logger.error(
+            "DUO Premium: некорректные параметры успешного платежа, user_id=%s",
+            user_id,
+        )
+
+        await message.reply_text(
+            "Не удалось проверить параметры платежа.\n"
             "Обратись в поддержку: /paysupport"
         )
         return
 
-    activated = db.activate_premium(
-        user_id=user_id,
-        telegram_charge_id=payment.telegram_payment_charge_id,
-        amount=payment.total_amount,
-        currency=payment.currency,
-    )
-
-    if activated:
-        expiry = db.get_premium_expiry(user_id)
-
-        await update.message.reply_text(
-            "🎉 Оплата прошла успешно!\n\n"
-            "👑 DUO Premium активирован на 30 дней.\n"
-            f"Дата окончания: {expiry}\n\n"
-            "Спасибо, что поддерживаешь DUO! ❤️"
+    try:
+        activated = db.activate_premium(
+            user_id=user_id,
+            telegram_charge_id=payment.telegram_payment_charge_id,
+            amount=payment.total_amount,
+            currency=payment.currency,
         )
-    else:
-        await update.message.reply_text(
-            "Этот платёж уже был обработан.\n"
-            "Если Premium не появился, напиши в поддержку: "
-            "/paysupport"
+
+        if activated:
+            expiry = db.get_premium_expiry(user_id)
+
+            logger.info(
+                "DUO Premium: подписка активирована, user_id=%s",
+                user_id,
+            )
+
+            await message.reply_text(
+                "🎉 Оплата прошла успешно!\n\n"
+                "👑 DUO Premium активирован!\n"
+                f"Срок действия: {PREMIUM_DAYS} дней.\n"
+                f"Дата окончания: {expiry}\n\n"
+                "Подписка не продлевается автоматически.\n"
+                "Спасибо, что поддерживаешь DUO! ❤️"
+            )
+
+        else:
+            logger.warning(
+                "DUO Premium: повторно получен уже обработанный платёж, user_id=%s",
+                user_id,
+            )
+
+            await message.reply_text(
+                "Этот платёж уже был обработан.\n"
+                "Если Premium не появился, обратись в поддержку: "
+                "/paysupport"
+            )
+
+    except Exception:
+        logger.exception(
+            "DUO Premium: ошибка активации подписки, user_id=%s",
+            user_id,
+        )
+
+        await message.reply_text(
+            "Оплата получена, но возникла ошибка при активации Premium.\n"
+            "Не оплачивай повторно. Обратись в поддержку: /paysupport"
         )
 
 
 async def terms_command(
     update: Update,
-    context: ContextTypes.DEFAULT_TYPE
+    context: ContextTypes.DEFAULT_TYPE,
 ):
-    await update.message.reply_text(
+    await update.effective_message.reply_text(
         "📜 Условия DUO Premium\n\n"
-        "1. Premium действует 30 дней с момента активации.\n"
+        "1. Подписка действует 30 дней после успешной оплаты.\n"
         "2. Стоимость указывается в Telegram Stars "
-        "перед оплатой.\n"
-        "3. Режим 18+ доступен только совершеннолетним "
-        "пользователям с активным Premium у обеих сторон.\n"
-        "4. Запрещены принуждение, шантаж и публикация "
+        "перед подтверждением покупки.\n"
+        "3. Автоматического продления подписки нет.\n"
+        "4. Повторная оплата продлевает срок действия подписки.\n"
+        "5. Режим знакомств 18+ пока находится в разработке "
+        "и не является доступной функцией.\n"
+        "6. Запрещены принуждение, шантаж и публикация "
         "интимных материалов без согласия.\n"
-        "5. Для вопросов по оплате используй /paysupport.\n"
+        "7. По вопросам оплаты используй /paysupport."
     )
 
 
 async def paysupport_command(
     update: Update,
-    context: ContextTypes.DEFAULT_TYPE
+    context: ContextTypes.DEFAULT_TYPE,
 ):
-    await update.message.reply_text(
+    await update.effective_message.reply_text(
         "💬 Поддержка DUO Premium\n\n"
         "Если возникла проблема с оплатой или подпиской, "
-        "опиши её в сообщении администратору DUO."
+        "не оплачивай повторно.\n\n"
+        "Команда поддержки пока находится в настройке. "
+        "Связь с администратором будет добавлена отдельно."
     )
 
 
@@ -213,11 +334,14 @@ def register_payment_handlers(app: Application):
         CommandHandler("paysupport", paysupport_command)
     )
 
+    # Группа -1 позволяет обработать кнопку покупки
+    # раньше общих обработчиков callback в группе 0.
     app.add_handler(
         CallbackQueryHandler(
             buy_premium,
-            pattern="^buy_premium$",
-        )
+            pattern=r"\Abuy_premium\Z",
+        ),
+        group=-1,
     )
 
     app.add_handler(
@@ -230,3 +354,4 @@ def register_payment_handlers(app: Application):
             successful_payment_handler,
         )
     )
+        
