@@ -729,7 +729,7 @@ async def custom_age_text(update, context):
     context.user_data.pop("searching", None)
     db.reset_skips(update.effective_user.id)
 
-                        label = "💬 Написать в Telegram"
+        label = "💬 Написать в Telegram"
                 else:
                     url = f"tg://user?id={target_id}"
                     label = "👤 Открыть профиль в Telegram"
