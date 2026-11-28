@@ -733,4 +733,253 @@ async def custom_age_text(update, context):
         f"🔎 Ищем анкеты в возрасте {minimum}–{age} лет.",
         reply_markup=main_keyboard(),
     )
-    
+    await show_candidate(update.message, update.effective_user.id, context)
+
+
+# ---------------- ЛАЙКИ, ВЗАИМНОСТЬ И CALLBACK ----------------
+
+async def likes_command(update, context):
+    await remember_user(update)
+    user_id = update.effective_user.id
+    profiles = db.get_likes(user_id)
+    if not profiles:
+        await update.effective_message.reply_text(
+            "Пока никто не поставил тебе лайк. ❤️", reply_markup=main_keyboard()
+        )
+        return
+    await update.effective_message.reply_text(f"💌 Тебе поставили лайк: {len(profiles)}")
+    for profile in profiles:
+        username = db.get_username(profile["user_id"])
+        url = f"https://t.me/{username}" if username else f"tg://user?id={profile['user_id']}"
+        kb = InlineKeyboardMarkup([[InlineKeyboardButton("💬 Открыть Telegram", url=url)]])
+        await send_profile(update.effective_message, profile, kb)
+
+
+async def matches_command(update, context):
+    await remember_user(update)
+    profiles = db.get_matches(update.effective_user.id)
+    if not profiles:
+        await update.effective_message.reply_text(
+            "Пока взаимных симпатий нет. Продолжай смотреть анкеты! ❤️",
+            reply_markup=main_keyboard(),
+        )
+        return
+    await update.effective_message.reply_text(f"💕 Взаимные симпатии: {len(profiles)}")
+    for profile in profiles:
+        username = db.get_username(profile["user_id"])
+        url = f"https://t.me/{username}" if username else f"tg://user?id={profile['user_id']}"
+        kb = InlineKeyboardMarkup([[InlineKeyboardButton("💬 Написать", url=url)]])
+        await send_profile(update.effective_message, profile, kb)
+
+
+async def help_command(update, context):
+    await update.effective_message.reply_text(
+        "DUO ❤️ — знакомства и общение.\n\n"
+        "Создай анкету, выбери возраст поиска, ставь лайки и смотри взаимные симпатии.\n"
+        "Команды: /start, /profile, /search, /likes, /matches, /help, /premium.\n"
+        "Сервис предназначен для пользователей 18+.",
+        reply_markup=main_keyboard(),
+    )
+
+
+async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if not query:
+        return
+    await query.answer()
+    data = query.data or ""
+
+    if data == "search:again":
+        await show_candidate(query.message, query.from_user.id, context)
+        return
+    if data == "search:range":
+        context.user_data["searching"] = True
+        await query.message.reply_text(
+            "Выбери новый возрастной диапазон:", reply_markup=age_keyboard()
+        )
+        return
+
+    parts = data.split(":")
+    if len(parts) != 3 or parts[0] != "vote" or not parts[2].isdecimal():
+        return
+    action, target_id = parts[1], int(parts[2])
+    user_id = query.from_user.id
+    if action not in ("like", "skip") or target_id == user_id:
+        return
+    target = db.get_profile(target_id)
+    if not target:
+        await query.message.reply_text("Эта анкета больше недоступна.")
+        return
+
+    if action == "like":
+        db.add_like(user_id, target_id)
+        if db.is_mutual_like(user_id, target_id):
+            username = db.get_username(target_id)
+            url = f"https://t.me/{username}" if username else f"tg://user?id={target_id}"
+            label = "💬 Написать в Telegram" if username else "👤 Открыть профиль в Telegram"
+            await query.message.reply_text(
+                "💕 Это взаимно! Вот анкета человека:",
+                reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(label, url=url)]]),
+            )
+            await send_profile(query.message, target)
+        else:
+            await query.message.reply_text("❤️ Лайк отправлен! Если симпатия взаимная, сообщим.")
+    else:
+        db.add_skip(user_id, target_id)
+        await query.message.reply_text("➡️ Анкета пропущена.")
+    await show_candidate(query.message, user_id, context)
+
+
+# ---------------- ОСНОВНАЯ ОБРАБОТКА ТЕКСТА ----------------
+
+async def handle_text(update, context):
+    if not update.effective_message or not update.effective_message.text:
+        return
+
+    await remember_user(update)
+
+    if context.user_data.get("report_waiting_details"):
+        handled = await handle_report_details(update, context)
+        if handled:
+            return
+
+    value = update.effective_message.text.strip()
+    user_id = update.effective_user.id
+
+    if value == "❌ Отмена":
+        await cancel(update, context)
+        return
+
+    if context.user_data.get("registration") is not None:
+        await registration_text(update, context)
+        return
+
+    if context.user_data.get("state") == EDIT_VALUE:
+        await edit_text(update, context)
+        return
+
+    if context.user_data.get("custom_age"):
+        await custom_age_text(update, context)
+        return
+
+    if context.user_data.get("searching"):
+        await choose_age(update, context)
+        return
+
+    if value == "❤️ Начать знакомства":
+        await start_registration(update, context)
+        return
+
+    if value == "❤️ Смотреть анкеты":
+        await search_command(update, context)
+        return
+
+    if value == "👤 Моя анкета":
+        await profile_command(update, context)
+        return
+
+    if value == "💌 Мои симпатии":
+        await likes_command(update, context)
+        return
+
+    if value == "💕 Взаимные симпатии":
+        await matches_command(update, context)
+        return
+
+    if value == "ℹ️ Помощь":
+        await help_command(update, context)
+        return
+
+    if value == "🔙 Главное меню":
+        clear_workflow_state(context)
+        await update.message.reply_text(
+            "🏠 Главное меню DUO ❤️",
+            reply_markup=main_keyboard(),
+        )
+        return
+
+    edit_fields = {
+        "✏️ Имя": ("name", "Введи новое имя:"),
+        "🎂 Возраст": ("age", "Введи новый возраст от 18 до 100:"),
+        "👤 Пол": ("gender", "Выбери пол:"),
+        "📍 Город": ("city", "Введи новый город:"),
+        "💕 Кого ищу": ("seeking", "Кого ты хочешь найти?"),
+        "❤️ Цель знакомства": ("purpose", "Выбери цель знакомства:"),
+        "📸 Фото": ("photo", "Отправь новое фото или удали старое:"),
+        "📝 О себе": ("about", "Напиши новое описание о себе:"),
+    }
+
+    if value in edit_fields:
+        profile = db.get_profile(user_id)
+        if not profile:
+            await start_registration(update, context)
+            return
+
+        field, prompt = edit_fields[value]
+        await ask_edit(update, context, field, prompt)
+        return
+
+    await update.message.reply_text(
+        "Выбери действие в меню DUO ❤️",
+        reply_markup=main_keyboard(),
+    )
+
+
+# ---------------- ОБРАБОТКА ФОТО ----------------
+
+async def handle_photo(update, context):
+    await remember_user(update)
+
+    if await registration_photo(update, context):
+        return
+
+    if await edit_photo(update, context):
+        return
+
+    await update.message.reply_text(
+        "Чтобы изменить фотографию, открой «Моя анкета» "
+        "и выбери «📸 Фото»."
+    )
+
+
+# ---------------- ПОДКЛЮЧЕНИЕ ОБРАБОТЧИКОВ ----------------
+
+
+def register_handlers(app: Application):
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("profile", profile_command))
+    app.add_handler(CommandHandler("search", search_command))
+    app.add_handler(CommandHandler("likes", likes_command))
+    app.add_handler(CommandHandler("matches", matches_command))
+    app.add_handler(CommandHandler("help", help_command))
+
+    # Специализированные жалобы обрабатываются раньше общего callback-handler.
+    register_report_handlers(app, group=-1)
+    app.add_handler(CallbackQueryHandler(callback_handler))
+    app.add_handler(MessageHandler(filters.PHOTO, handle_photo))
+    app.add_handler(
+        MessageHandler(
+            filters.TEXT & ~filters.COMMAND,
+            handle_text,
+        )
+    )
+
+
+class _BotMessageProxy:
+    def __init__(self, bot, chat_id):
+        self.bot = bot
+        self.chat_id = chat_id
+
+    async def reply_text(self, text, **kwargs):
+        return await self.bot.send_message(
+            chat_id=self.chat_id,
+            text=text,
+            **kwargs,
+        )
+
+    async def reply_photo(self, photo, **kwargs):
+        return await self.bot.send_photo(
+            chat_id=self.chat_id,
+            photo=photo,
+            **kwargs,
+        )
