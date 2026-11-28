@@ -774,14 +774,30 @@ async def matches_command(update, context):
 
 
 async def help_command(update, context):
+async def help_command(update, context):
     await update.effective_message.reply_text(
         "DUO ❤️ — знакомства и общение.\n\n"
-        "Создай анкету, выбери возраст поиска, ставь лайки и смотри взаимные симпатии.\n"
-        "Команды: /start, /profile, /search, /likes, /matches, /help, /premium.\n"
+        "👤 Создай свою анкету.\n"
+        "🔎 Выбери возраст для поиска.\n"
+        "❤️ Просматривай анкеты и ставь лайки.\n"
+        "💕 Узнавай о взаимных симпатиях.\n"
+        "💌 Общайся и находи новых людей.\n\n"
+        "💎 Попробуй DUO PREMIUM "
+        "и открой дополнительные возможности!\n\n"
         "Сервис предназначен для пользователей 18+.",
         reply_markup=main_keyboard(),
     )
-
+async def premium_command(update, context):
+    await update.effective_message.reply_text(
+        "💎 DUO PREMIUM\n\n"
+        "Открой больше возможностей для знакомств!\n\n"
+        "✨ Дополнительные возможности\n"
+        "❤️ Больше внимания к твоей анкете\n"
+        "🔎 Расширенные функции поиска\n"
+        "💎 Особый статус Premium\n\n"
+        "Скоро здесь можно будет оформить подписку.",
+        reply_markup=main_keyboard(),
+    )
 
 async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
@@ -886,6 +902,10 @@ async def handle_text(update, context):
     if value == "💕 Взаимные симпатии":
         await matches_command(update, context)
         return
+        
+    if value == "💎 DUO PREMIUM":
+        await premium_command(update, context)
+        return 
 
     if value == "ℹ️ Помощь":
         await help_command(update, context)
