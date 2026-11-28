@@ -774,7 +774,6 @@ async def matches_command(update, context):
 
 
 async def help_command(update, context):
-async def help_command(update, context):
     await update.effective_message.reply_text(
         "DUO ❤️ — знакомства и общение.\n\n"
         "👤 Создай свою анкету.\n"
