@@ -16,11 +16,16 @@ logger = logging.getLogger(__name__)
 TOKEN = os.getenv("BOT_TOKEN")
 
 
+async def post_init(application):
+    # Hide Telegram command list; DUO reply-keyboard menu remains available.
+    await application.bot.set_my_commands([])
+
+
 def main():
     if not TOKEN:
         raise RuntimeError("Не задан BOT_TOKEN в переменных Railway")
     database.init_db()
-    app = Application.builder().token(TOKEN).build()
+    app = Application.builder().token(TOKEN).post_init(post_init).build()
     register_handlers(app)
     register_payment_handlers(app)
     logger.info("DUO ❤️ bot is starting...")
