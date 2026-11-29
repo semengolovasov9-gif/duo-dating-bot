@@ -588,8 +588,10 @@ async def search_command(update, context):
     context.user_data["searching"] = True
 
     await update.message.reply_text(
-        "🎂 Выбери возраст людей, анкеты которых хочешь смотреть:",
-        reply_markup=age_keyboard(),
+        "🎂 Введи возрастной диапазон, в котором хочешь искать анкеты.\n\n"
+        "Напиши двумя числами через дефис, например: 18-29 или 25-40.\n"
+        "Минимальный возраст — 18, максимальный — 100.",
+        reply_markup=cancel_keyboard(),
     )
 
 
@@ -667,43 +669,38 @@ async def show_candidate(message, user_id, context):
 
 async def choose_age(update, context):
     value = update.message.text.strip()
+    import re
 
-    ranges = {
-        "18–25": (18, 25),
-        "26–35": (26, 35),
-        "36–45": (36, 45),
-        "46–60": (46, 60),
-        "61–100": (61, 100),
-    }
-
-    if value in ranges:
-        context.user_data["min_age"], context.user_data["max_age"] = ranges[value]
-        context.user_data.pop("searching", None)
-        context.user_data["search_active"] = True
-        db.reset_skips(update.effective_user.id)
-
+    match = re.fullmatch(r"\s*(\d{1,3})\s*-\s*(\d{1,3})\s*", value)
+    if not match:
         await update.message.reply_text(
-            f"🔎 Ищем анкеты в возрасте {ranges[value][0]}–"
-            f"{ranges[value][1]} лет.",
-            reply_markup=main_keyboard(),
+            "❗ Неверный формат. Введи диапазон через дефис, например 18-29."
         )
-        await show_candidate(
-            update.message,
-            update.effective_user.id,
-            context,
-        )
+        return
 
-    elif value == "✏️ Свой диапазон":
-        context.user_data["custom_age"] = "min"
+    minimum, maximum = map(int, match.groups())
+    if not (18 <= minimum <= 100 and 18 <= maximum <= 100):
         await update.message.reply_text(
-            "Введи минимальный возраст от 18 до 100.",
-            reply_markup=cancel_keyboard(),
+            "Возраст должен быть от 18 до 100. Пример диапазона: 18-29."
         )
+        return
+    if minimum > maximum:
+        await update.message.reply_text(
+            "❗ Первый возраст должен быть меньше или равен второму. Например: 18-29."
+        )
+        return
 
-    else:
-        await update.message.reply_text(
-            "Выбери диапазон кнопкой."
-        )
+    context.user_data["min_age"] = minimum
+    context.user_data["max_age"] = maximum
+    context.user_data.pop("searching", None)
+    context.user_data["search_active"] = True
+    db.reset_skips(update.effective_user.id)
+
+    await update.message.reply_text(
+        f"🔎 Ищем анкеты в возрасте {minimum}-{maximum} лет.",
+        reply_markup=main_keyboard(),
+    )
+    await show_candidate(update.message, update.effective_user.id, context)
 
 
 async def custom_age_text(update, context):
@@ -924,7 +921,8 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         context.user_data["searching"] = True
         await query.message.reply_text(
-            "Выбери новый возрастной диапазон:", reply_markup=age_keyboard()
+            "Введи новый возрастной диапазон через дефис, например 18-29.",
+            reply_markup=cancel_keyboard(),
         )
         return
 
