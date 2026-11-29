@@ -237,6 +237,11 @@ async def start_registration(update, context):
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # Hide the user's /start command from the chat when Telegram permits deletion.
+    try:
+        await update.effective_message.delete()
+    except Exception:
+        logger.debug("Could not delete /start message in chat %s", update.effective_chat.id)
     clear_workflow_state(context)
     await remember_user(update)
     profile = db.get_profile(update.effective_user.id)
@@ -256,6 +261,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             reply_markup=ReplyKeyboardMarkup(
                 [["💜 Начать знакомства"], ["📝 Подать анкету"]],
                 resize_keyboard=True,
+                one_time_keyboard=True,
             ),
         )
     else:
@@ -1004,6 +1010,12 @@ async def handle_text(update, context):
         )
         return
     if value in navigation:
+        # Remove the pressed welcome/menu button message to keep the chat clean.
+        if value == "💜 Начать знакомства":
+            try:
+                await update.effective_message.delete()
+            except Exception:
+                logger.debug("Could not delete welcome button message for user %s", user_id)
         clear_workflow_state(context)
         await navigation[value](update, context)
         return
