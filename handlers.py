@@ -41,7 +41,7 @@ def main_keyboard():
             ["❤️ Смотреть анкеты", "👤 Моя анкета"],
             ["💌 Мои симпатии", "💕 Взаимные симпатии"],
             ["ℹ️ Помощь"],
-            ["💎 DUO PREMIUM"],
+            ["💎 VIP Lounge"],
         ],
         resize_keyboard=True,
     )
@@ -807,6 +807,7 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if not context.user_data.get("search_active"):
             await query.message.reply_text("Этот поиск уже завершён. Открой «Смотреть анкеты» из меню.")
             return
+        db.reset_skips(query.from_user.id)
         await show_candidate(query.message, query.from_user.id, context)
         return
     if data == "search:range":
@@ -876,7 +877,7 @@ async def handle_text(update, context):
         "💕 Взаимные симпатии": matches_command,
         "ℹ️ Помощь": help_command,
     }
-    if value == "💎 DUO PREMIUM":
+    if value == "💎 VIP Lounge":
         clear_workflow_state(context)
         await vip_premium_command(update, context)
         return
