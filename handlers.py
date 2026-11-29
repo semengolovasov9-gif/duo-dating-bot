@@ -251,17 +251,20 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     audience_line = f"👥 Нас уже в DUO: {total_users:,} человек!\n".replace(",", " ")
 
     if not profile:
-        await update.message.reply_text(
-            "💜 <b>DUO</b> <i>— знакомства со смыслом</i>\n"
+        welcome_text = (
+            "💜 <b>DUO</b> <i>— знакомства со смыслом</i>\\n"
             + audience_line
-            "━━━━━━━━━━━━━━━━━━\n\n"
-            "✨ Добро пожаловать в пространство новых чувств!\n\n"
-            "💞 Находи людей, близких по духу\n"
-            "🌙 Общайся, знакомься и встречайся\n"
-            "💗 Создавай взаимные симпатии\n\n"
-            "━━━━━━━━━━━━━━━━━━\n"
-            "🔮 <b>Твоя история может начаться здесь.</b>\n"
-            "🔞 Только для пользователей 18+",
+            + "━━━━━━━━━━━━━━━━━━\\n\\n"
+            "✨ Добро пожаловать в пространство новых чувств!\\n\\n"
+            "💞 Находи людей, близких по духу\\n"
+            "🌙 Общайся, знакомься и встречайся\\n"
+            "💗 Создавай взаимные симпатии\\n\\n"
+            "━━━━━━━━━━━━━━━━━━\\n"
+            "🔮 <b>Твоя история может начаться здесь.</b>\\n"
+            "🔞 Только для пользователей 18+"
+        )
+        await update.message.reply_text(
+            welcome_text,
             parse_mode="HTML",
             reply_markup=ReplyKeyboardMarkup(
                 [["💜 Начать знакомства"], ["📝 Подать анкету"]],
@@ -271,7 +274,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
     else:
         await update.message.reply_text(
-            "❤️ С возвращением в DUO!\n"
+            "❤️ С возвращением в DUO!\\n"
             + audience_line
             + "Твои новые знакомства начинаются здесь.",
             reply_markup=main_keyboard(),
