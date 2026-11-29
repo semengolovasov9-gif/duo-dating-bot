@@ -11,6 +11,7 @@ import database as db
 logger = logging.getLogger(__name__)
 
 VIP_GROUP_ID = os.getenv("VIP_GROUP_ID", "").strip()
+VIP_CHANNEL_ID = os.getenv("LISTING_CHANNEL_ID", "").strip()
 ADMIN_ID = os.getenv("ADMIN_ID", "").strip()
 
 
@@ -18,6 +19,12 @@ def _group_id():
     if not VIP_GROUP_ID:
         raise RuntimeError("VIP_GROUP_ID is not configured")
     return int(VIP_GROUP_ID)
+
+
+def _channel_id():
+    if not VIP_CHANNEL_ID:
+        raise RuntimeError("LISTING_CHANNEL_ID is not configured")
+    return int(VIP_CHANNEL_ID)
 
 
 def _admin_id():
@@ -67,16 +74,47 @@ async def send_vip_invite(bot, user_id: int, expiry_value: str):
     )
 
 
+async def send_vip_channel_invite(bot, user_id: int):
+    """Send a one-person invite to the channel; entitlement does not expire."""
+    if not db.has_vip_channel_entitlement(user_id):
+        raise PermissionError("No permanent VIP channel entitlement")
+    invite = await bot.create_chat_invite_link(
+        chat_id=_channel_id(),
+        name=f"DUO channel {user_id}",
+        member_limit=1,
+    )
+    await bot.send_message(
+        chat_id=user_id,
+        text=(
+            "📸 <b>VIP Lounge | Анкеты</b>\n"
+            "Твой постоянный доступ в закрытый канал. "
+            "Публикация собственной анкеты оплачивается отдельно.\n\n"
+            f"{invite.invite_link}"
+        ),
+        parse_mode="HTML",
+        disable_web_page_preview=True,
+    )
+
+
+async def send_vip_invites(bot, user_id: int, expiry_value: str):
+    """Send the 30-day group invite and the permanent channel invite."""
+    await send_vip_invite(bot, user_id, expiry_value)
+    await send_vip_channel_invite(bot, user_id)
+
+
 async def resend_vip_invite(bot, user_id: int):
     expiry_value = db.get_premium_expiry(user_id)
-    if not expiry_value or not db.is_premium(user_id):
-        await bot.send_message(
-            chat_id=user_id,
-            text="Активной VIP-подписки нет. Оформи подписку, чтобы получить доступ.",
-        )
-        return False
-    await send_vip_invite(bot, user_id, expiry_value)
-    return True
+    if db.is_premium(user_id) and expiry_value:
+        await send_vip_invites(bot, user_id, expiry_value)
+        return True
+    if db.has_vip_channel_entitlement(user_id):
+        await send_vip_channel_invite(bot, user_id)
+        return True
+    await bot.send_message(
+        chat_id=user_id,
+        text="Активной VIP-подписки нет. Оформи DUO PREMIUM, чтобы получить доступ.",
+    )
+    return False
 
 
 async def chatid_command(update, context):
