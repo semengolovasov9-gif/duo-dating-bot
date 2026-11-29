@@ -51,7 +51,7 @@ async def premium_command(
     keyboard = InlineKeyboardMarkup([
         [
             InlineKeyboardButton(
-                "👑 Купить VIP Lounge",
+                "💎 Купить DUO PREMIUM — 10 ⭐",
                 callback_data="buy_premium",
             )
         ]
@@ -60,13 +60,26 @@ async def premium_command(
     if db.is_premium(user_id):
         expiry = db.get_premium_expiry(user_id)
         keyboard = InlineKeyboardMarkup([
-            [InlineKeyboardButton("🔗 Получить ссылку в группу", callback_data="vip_resend_invite")],
+            [InlineKeyboardButton("🔗 Получить ссылки VIP Lounge", callback_data="vip_resend_invite")],
             [InlineKeyboardButton("➕ Продлить на 30 дней — 10 ⭐", callback_data="buy_premium")],
         ])
         await update.effective_message.reply_text(
             "❤️ У тебя уже активен VIP Lounge!\n\n"
             f"Дата окончания: {expiry}\n\n"
-            "Можешь повторно получить приглашение или продлить подписку.",
+            "Можешь повторно получить ссылки на группу и канал или продлить подписку.",
+            reply_markup=keyboard,
+        )
+        return
+
+    if db.has_vip_channel_entitlement(user_id):
+        keyboard = InlineKeyboardMarkup([
+            [InlineKeyboardButton("🔗 Получить ссылку на канал", callback_data="vip_resend_invite")],
+            [InlineKeyboardButton("➕ Купить DUO PREMIUM — 10 ⭐", callback_data="buy_premium")],
+        ])
+        await update.effective_message.reply_text(
+            "📸 Постоянный доступ в канал «VIP Lounge | Анкеты» у тебя сохранён.\n"
+            "Доступ в группу VIP Lounge закончился вместе с подпиской.\n"
+            "Публикация анкеты в канале оплачивается отдельно.",
             reply_markup=keyboard,
         )
         return
@@ -75,9 +88,9 @@ async def premium_command(
         "👑 VIP Lounge\n\n"
         f"Стоимость: {PREMIUM_PRICE_STARS} ⭐\n"
         f"Срок действия: {PREMIUM_DAYS} дней\n\n"
-        "Подписка даёт доступ в закрытую группу VIP Lounge на 30 дней.\n\n"
+        "DUO PREMIUM открывает доступ в закрытую группу VIP Lounge на 30 дней, а также постоянный доступ в канал «VIP Lounge | Анкеты». Публикация анкеты в канале оплачивается отдельно.\n\n"
         "Оплата производится через Telegram Stars.\n"
-        "Подписка не продлевается автоматически.",
+        "После оплаты бот пришлёт две ссылки: в группу на 30 дней и в канал без ограничения срока. Публикация анкеты в канале оплачивается отдельно. Подписка не продлевается автоматически.",
         reply_markup=keyboard,
     )
 
@@ -283,8 +296,8 @@ async def successful_payment_handler(
                 "🎉 Оплата прошла успешно! VIP Lounge активирован на 30 дней."
             )
             try:
-                from vip_access import send_vip_invite
-                await send_vip_invite(context.bot, user_id, expiry)
+                from vip_access import send_vip_invites
+                await send_vip_invites(context.bot, user_id, expiry)
             except Exception:
                 logger.exception("VIP invite could not be issued for user %s", user_id)
                 try:
@@ -336,12 +349,14 @@ async def terms_command(
         "перед подтверждением покупки.\n"
         "3. Автоматического продления подписки нет.\n"
         "4. Повторная оплата продлевает срок действия подписки.\n"
-        "5. Доступ выдаётся в закрытую группу VIP Lounge "
+        "5. Доступ в закрытую группу VIP Lounge выдаётся на 30 дней "
         "по персональной одноразовой ссылке.\n"
         "6. После окончания подписки доступ к группе отзывается.\n"
-        "7. Запрещены принуждение, шантаж и публикация "
+        "7. Доступ в канал «VIP Lounge | Анкеты» после покупки Premium постоянный. "
+        "Публикация анкеты оплачивается отдельно.\n"
+        "8. Запрещены принуждение, шантаж и публикация "
         "интимных материалов без согласия.\n"
-        "8. По вопросам оплаты используй /paysupport."
+        "9. По вопросам оплаты используй /paysupport."
     )
 
 

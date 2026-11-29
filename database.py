@@ -36,6 +36,8 @@ def init_db():
             payment_id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL,
             telegram_charge_id TEXT UNIQUE NOT NULL, amount INTEGER NOT NULL,
             currency TEXT NOT NULL, paid_at TEXT NOT NULL)""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS vip_channel_entitlements (
+            user_id INTEGER PRIMARY KEY, granted_at TEXT NOT NULL)""")
         conn.execute("""CREATE TABLE IF NOT EXISTS reports (
             report_id INTEGER PRIMARY KEY AUTOINCREMENT,
             reporter_id INTEGER NOT NULL, target_id INTEGER NOT NULL,
@@ -158,6 +160,12 @@ def get_premium_expiry(user_id):
         return row["expires_at"] if row else None
 
 
+def has_vip_channel_entitlement(user_id):
+    with connect() as conn:
+        row = conn.execute("SELECT 1 FROM vip_channel_entitlements WHERE user_id=?", (user_id,)).fetchone()
+        return row is not None
+
+
 def activate_premium(user_id, telegram_charge_id, amount, currency):
     now=datetime.now(timezone.utc)
     with connect() as conn:
@@ -175,6 +183,8 @@ def activate_premium(user_id, telegram_charge_id, amount, currency):
         new_expiry=start+timedelta(days=30)
         conn.execute("INSERT INTO premium_payments(user_id,telegram_charge_id,amount,currency,paid_at) VALUES(?,?,?,?,?)",
             (user_id,telegram_charge_id,amount,currency,now.isoformat()))
+        conn.execute("INSERT OR IGNORE INTO vip_channel_entitlements(user_id, granted_at) VALUES(?, ?)",
+            (user_id, now.isoformat()))
         conn.execute("""INSERT INTO premium_subscriptions(user_id,expires_at) VALUES(?,?)
             ON CONFLICT(user_id) DO UPDATE SET expires_at=excluded.expires_at""",(user_id,new_expiry.isoformat()))
     return True

@@ -40,11 +40,11 @@ EDIT_VALUE = "edit_value"
 def main_keyboard():
     return ReplyKeyboardMarkup(
         [
-            ["❤️ Смотреть анкеты", "👤 Моя анкета"],
-            ["💌 Мои симпатии", "💕 Взаимные симпатии"],
-            ["ℹ️ Помощь"],
-            ["💎 VIP Lounge"],
-            ["📝 Подать анкету"],
+            ["👤 Моя анкета", "💘 Смотреть анкеты"],
+            ["❤️ Мои симпатии", "💕 Взаимные симпатии"],
+            ["💎 DUO PREMIUM — 10 ⭐"],
+            ["📸 VIP Lounge | Анкеты"],
+            ["🛟 Поддержка", "ℹ️ Помощь"],
         ],
         resize_keyboard=True,
     )
@@ -974,19 +974,22 @@ async def handle_text(update, context):
     navigation = {
         "❤️ Начать знакомства": start_registration,
         "❤️ Смотреть анкеты": search_command,
+        "💘 Смотреть анкеты": search_command,
         "👤 Моя анкета": profile_command,
+        "❤️ Мои симпатии": likes_command,
         "💌 Мои симпатии": likes_command,
         "💕 Взаимные симпатии": matches_command,
         "ℹ️ Помощь": help_command,
         "📝 Подать анкету": listing_flow.start_listing,
+        "📸 VIP Lounge | Анкеты": listing_flow.start_listing,
     }
-    if value == "🛟 Написать в поддержку":
+    if value in ("🛟 Поддержка", "🛟 Написать в поддержку"):
         await start_support(update, context)
         return
     if context.user_data.get("support_active"):
         if await forward_support_message(update, context):
             return
-    if value == "💎 VIP Lounge":
+    if value in ("💎 VIP Lounge", "💎 DUO PREMIUM — 10 ⭐"):
         clear_workflow_state(context)
         await vip_premium_command(update, context)
         return
