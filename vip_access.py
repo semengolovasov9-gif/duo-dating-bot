@@ -90,8 +90,8 @@ async def chatid_command(update, context):
         await update.effective_message.reply_text("Эта команда доступна только администратору.")
         return
     await update.effective_message.reply_text(
-        f"ID этого чата: {chat.id}\n"
-        "Скопируй число в переменную VIP_GROUP_ID в настройках хостинга."
+        f"ID этого чата/канала: {chat.id}\n"
+        "Скопируй число в VIP_GROUP_ID (для группы) или LISTING_CHANNEL_ID (для канала) в настройках хостинга."
     )
 
 
