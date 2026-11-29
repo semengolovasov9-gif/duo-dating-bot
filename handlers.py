@@ -1002,11 +1002,16 @@ async def handle_text(update, context):
         "💌 Мои симпатии": likes_command,
         "💕 Взаимные симпатии": matches_command,
         "ℹ️ Помощь": help_command,
-        "📝 Подать анкету": listing_flow.start_listing,
+        "📝 Подать анкету": listing_flow.start_listing,\n        "🔗 VIP Lounge | Анкеты": None,
         "📝 Платная публикация анкеты": listing_flow.start_listing,
     }
     if value in ("🛟 Поддержка", "🛟 Написать в поддержку"):
         await start_support(update, context)
+        return
+    if value == "🔗 VIP Lounge | Анкеты":
+        clear_workflow_state(context)
+        from payments import vip_resend_invite_callback
+        await vip_resend_invite_callback(update, context)
         return
     if value == "🔗 VIP Lounge | Анкеты":
         clear_workflow_state(context)
