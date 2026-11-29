@@ -355,7 +355,7 @@ async def moderation_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
             await query.message.reply_text("Не удалось опубликовать. Проверь ID канала и права бота; заказ возвращён в очередь модерации.")
             return
         with db.connect() as conn:
-            conn.execute("UPDATE listing_orders SET status='published',channel_message_id=?,expires_at=? WHERE order_id=? AND status='paid_pending_review'",
+            conn.execute("UPDATE listing_orders SET status='published',channel_message_id=?,expires_at=? WHERE order_id=? AND status='publishing',
                 (post.message_id,expiry.isoformat(),order_id))
         await query.message.reply_text(f"Анкета #{order_id} опубликована до {expiry.date().isoformat()}.")
         try:
