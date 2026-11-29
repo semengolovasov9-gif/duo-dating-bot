@@ -371,6 +371,7 @@ async def paysupport_command(
 def register_payment_handlers(app: Application):
     from vip_access import chatid_command
     app.add_handler(CommandHandler("chatid", chatid_command))
+    app.add_handler(CommandHandler("channelid", chatid_command))
 
     app.add_handler(
         CommandHandler("premium", premium_command)
