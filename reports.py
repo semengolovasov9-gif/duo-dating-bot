@@ -35,7 +35,7 @@ def report_details_keyboard():
 
 async def report_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
-    if not query:
+    if not query or not query.from_user:
         return
     await query.answer()
     data = query.data or ""
@@ -98,7 +98,9 @@ async def report_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def handle_report_details(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    if not context.user_data.get("report_waiting_details"):
+    if not update.effective_user or not update.effective_message:
+        return False
+    if not context.user_data or not context.user_data.get("report_waiting_details"):
         return False
 
     message = update.effective_message

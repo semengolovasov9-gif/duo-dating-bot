@@ -862,6 +862,9 @@ async def forward_support_message(update, context):
 
 
 async def support_media_handler(update, context):
+    # Channel posts and anonymous-admin messages may have no effective user.
+    if not update.effective_user or not update.effective_message:
+        return
     await forward_support_message(update, context)
 
 
@@ -987,7 +990,8 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 # ---------------- ОСНОВНАЯ ОБРАБОТКА ТЕКСТА ----------------
 
 async def handle_text(update, context):
-    if not update.effective_message or not update.effective_message.text:
+    # Ignore non-user updates (e.g. channel posts) before touching user_data/user.id.
+    if not update.effective_user or not update.effective_message or not update.effective_message.text:
         return
 
     await remember_user(update)
@@ -1119,6 +1123,9 @@ async def handle_text(update, context):
 # ---------------- ОБРАБОТКА ФОТО ----------------
 
 async def handle_photo(update, context):
+    # Photo channel posts can lack effective_user and user_data.
+    if not update.effective_user or not update.effective_message:
+        return
     await remember_user(update)
 
     if await listing_flow.handle_photo(update, context):
