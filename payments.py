@@ -185,7 +185,7 @@ async def precheckout_handler(
     if not query:
         return
 
-    if (query.invoice_payload.startswith("duo_listing:"):
+    if query.invoice_payload.startswith("duo_listing:"):
         import listing_flow
         ok, error_message = listing_flow.validate_precheckout(query)
         await query.answer(ok=ok, error_message=None if ok else error_message)
