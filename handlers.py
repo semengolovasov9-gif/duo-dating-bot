@@ -1,6 +1,7 @@
 
 import html
 import logging
+import os
 
 from telegram import (
     Update,
@@ -783,20 +784,120 @@ async def matches_command(update, context):
         await send_profile(update.effective_message, profile, kb)
 
 
+async def start_support(update, context):
+    clear_workflow_state(context)
+    context.user_data["support_active"] = True
+    await update.effective_message.reply_text(
+        "🛟 Напиши, что случилось или с чем нужна помощь. "
+        "Можно отправить текст или фото. Я передам обращение администратору.\n\n"
+        "Для завершения нажми «❌ Завершить обращение».",
+        reply_markup=ReplyKeyboardMarkup(
+            [["❌ Завершить обращение"]],
+            resize_keyboard=True,
+        ),
+    )
+
+
+async def forward_support_message(update, context):
+    message = update.effective_message
+    user = update.effective_user
+    if not message or not user or not context.user_data.get("support_active"):
+        return False
+
+    if message.text and message.text.strip() == "❌ Завершить обращение":
+        context.user_data.pop("support_active", None)
+        await message.reply_text(
+            "Обращение завершено. Если понадобится помощь — мы рядом ❤️",
+            reply_markup=main_keyboard(),
+        )
+        return True
+
+    admin_value = os.getenv("ADMIN_ID", "").strip()
+    if not admin_value.isdigit():
+        await message.reply_text("Поддержка временно недоступна. Попробуй немного позже.")
+        logger.error("ADMIN_ID is not configured; support message was not forwarded")
+        return True
+
+    username = f"@{user.username}" if user.username else "не указан"
+    label = (
+        "🛟 <b>Новое обращение в поддержку DUO</b>\n"
+        f"Пользователь: {html.escape(user.full_name or 'Без имени')}\n"
+        f"Username: {html.escape(username)}\n"
+        f"Telegram ID: <code>{user.id}</code>\n\n"
+        "Ответь командой: <code>/reply ID текст</code>"
+    )
+    try:
+        await context.bot.send_message(
+            chat_id=int(admin_value), text=label, parse_mode="HTML"
+        )
+        if message.text:
+            await context.bot.send_message(
+                chat_id=int(admin_value),
+                text=f"Сообщение пользователя {user.id}:\n{message.text[:3500]}",
+            )
+        else:
+            await context.bot.copy_message(
+                chat_id=int(admin_value),
+                from_chat_id=message.chat_id,
+                message_id=message.message_id,
+            )
+        await message.reply_text("✅ Сообщение передано в поддержку. Ответ придёт сюда.")
+    except Exception:
+        logger.exception("Could not forward support message for user %s", user.id)
+        await message.reply_text("Не удалось передать сообщение. Попробуй ещё раз позже.")
+    return True
+
+
+async def support_media_handler(update, context):
+    await forward_support_message(update, context)
+
+
+async def support_reply_command(update, context):
+    admin_value = os.getenv("ADMIN_ID", "").strip()
+    if not admin_value.isdigit() or update.effective_user.id != int(admin_value):
+        await update.effective_message.reply_text("Команда доступна только администратору.")
+        return
+    if len(context.args) < 2 or not context.args[0].isdigit():
+        await update.effective_message.reply_text(
+            "Формат: /reply TELEGRAM_ID текст ответа"
+        )
+        return
+    target_id = int(context.args[0])
+    answer = " ".join(context.args[1:]).strip()
+    try:
+        await context.bot.send_message(
+            chat_id=target_id,
+            text=f"🛟 <b>Ответ поддержки DUO</b>\n\n{html.escape(answer)}",
+            parse_mode="HTML",
+        )
+        await update.effective_message.reply_text("✅ Ответ отправлен пользователю.")
+    except Exception:
+        logger.exception("Could not send support reply to user %s", target_id)
+        await update.effective_message.reply_text(
+            "Не удалось отправить ответ. Проверь Telegram ID пользователя."
+        )
+
+
 async def help_command(update, context):
     clear_workflow_state(context)
-    await update.effective_message.reply_text(
-        "DUO ❤️ — знакомства и общение.\n\n"
-        "👤 Создай свою анкету.\n"
-        "🔎 Выбери возраст для поиска.\n"
-        "❤️ Просматривай анкеты и ставь лайки.\n"
-        "💕 Узнавай о взаимных симпатиях.\n"
-        "💌 Общайся и находи новых людей.\n\n"
-        "💎 Попробуй DUO PREMIUM "
-        "и открой дополнительные возможности!\n\n"
-        "Сервис предназначен для пользователей 18+.",
-        reply_markup=main_keyboard(),
+    help_keyboard = ReplyKeyboardMarkup(
+        [["🛟 Написать в поддержку"], ["🔙 Главное меню"]],
+        resize_keyboard=True,
     )
+    await update.effective_message.reply_text(
+        "❤️ DUO — знакомства и общение.\n"
+        "👤 Создавай анкету, выбирай возраст, ставь лайки и находи взаимность.\n\n"
+        "💎 <b>DUO PREMIUM — 10 ⭐ / 30 дней</b>\n"
+        "Открывает доступ в закрытую группу VIP Lounge для общения, знакомств и флирта 18+.\n\n"
+        "📢 <b>VIP Lounge | Анкеты</b> — отдельный канал с анкетами участников. "
+        "Публикация анкеты оплачивается отдельно.\n\n"
+        "🛟 Есть вопрос или проблема? Нажми «Написать в поддержку» и отправь сообщение. "
+        "Бот передаст его администратору, а ответ придёт сюда.\n\n"
+        "🔞 Только для пользователей 18+.",
+        parse_mode="HTML",
+        reply_markup=help_keyboard,
+    )
+
 
 async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
@@ -879,6 +980,12 @@ async def handle_text(update, context):
         "ℹ️ Помощь": help_command,
         "📝 Подать анкету": listing_flow.start_listing,
     }
+    if value == "🛟 Написать в поддержку":
+        await start_support(update, context)
+        return
+    if context.user_data.get("support_active"):
+        if await forward_support_message(update, context):
+            return
     if value == "💎 VIP Lounge":
         clear_workflow_state(context)
         await vip_premium_command(update, context)
@@ -981,6 +1088,12 @@ def register_handlers(app: Application):
     app.add_handler(CommandHandler("matches", matches_command))
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("listing", listing_flow.start_listing))
+    app.add_handler(CommandHandler("reply", support_reply_command))
+    app.add_handler(MessageHandler(
+        filters.PHOTO | filters.Document.ALL | filters.VIDEO | filters.VOICE |
+        filters.AUDIO | filters.VIDEO_NOTE | filters.ANIMATION,
+        support_media_handler,
+    ), group=-1)
 
     # Специализированные жалобы обрабатываются раньше общего callback-handler.
     register_report_handlers(app, group=-1)
