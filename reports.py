@@ -1,4 +1,5 @@
 import logging
+import os
 
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes, CallbackQueryHandler
@@ -46,6 +47,16 @@ async def report_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     parts = data.split(":")
+    if len(parts) == 3 and parts[1] == "mark" and parts[2].isdigit():
+        admin = int(os.getenv("ADMIN_ID", "0") or 0)
+        if query.from_user.id != admin or not admin:
+            await query.edit_message_text("Доступ закрыт.")
+            return
+        report_id = int(parts[2])
+        db.update_report_status(report_id, "reviewed")
+        await query.edit_message_text(f"Жалоба #{report_id} отмечена рассмотренной.")
+        return
+
     if len(parts) == 3 and parts[1] == "start" and parts[2].isdigit():
         target_id = int(parts[2])
         if target_id == query.from_user.id:
@@ -117,7 +128,7 @@ async def handle_report_details(update: Update, context: ContextTypes.DEFAULT_TY
         return True
 
     try:
-        db.save_report(reporter_id=reporter_id, target_id=target_id, reason=reason, details=details)
+        report_id = db.save_report(reporter_id=reporter_id, target_id=target_id, reason=reason, details=details)
     except Exception:
         logger.exception("Не удалось сохранить жалобу")
         await message.reply_text("Не удалось сохранить жалобу. Попробуй позже.")
@@ -125,7 +136,23 @@ async def handle_report_details(update: Update, context: ContextTypes.DEFAULT_TY
 
     for key in ("report_target", "report_reason", "report_waiting_details"):
         context.user_data.pop(key, None)
-    await message.reply_text("✅ Жалоба отправлена. Спасибо, что помогаешь делать DUO безопаснее!")
+    admin = int(os.getenv("ADMIN_ID", "0") or 0)
+    delivered = False
+    if admin:
+        target = db.get_profile(target_id) or {}
+        admin_text = (
+            f"🚩 Жалоба DUO #{report_id}\n"
+            f"От: {reporter_id}\nНа пользователя: {target_id}\n"
+            f"Причина: {reason}\nПодробности: {details or '—'}"
+        )
+        markup = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Рассмотрено", callback_data=f"report:mark:{report_id}")]])
+        try:
+            await context.bot.send_message(admin, admin_text, reply_markup=markup)
+            delivered = True
+        except Exception:
+            logger.exception("Не удалось уведомить администратора о жалобе #%s", report_id)
+    response = "✅ Жалоба сохранена и отправлена администратору." if delivered else "⚠️ Жалоба сохранена, но не удалось уведомить администратора. Повторно отправлять не нужно."
+    await message.reply_text(response + " Спасибо, что помогаешь делать DUO безопаснее!")
     return True
 
 
