@@ -18,6 +18,7 @@ from telegram.ext import (
 )
 
 import database as db
+from payments import premium_command as vip_premium_command
 from reports import (
     register_report_handlers,
     handle_report_details,
@@ -232,6 +233,7 @@ async def start_registration(update, context):
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    clear_workflow_state(context)
     await remember_user(update)
     profile = db.get_profile(update.effective_user.id)
 
@@ -786,17 +788,6 @@ async def help_command(update, context):
         "Сервис предназначен для пользователей 18+.",
         reply_markup=main_keyboard(),
     )
-async def premium_command(update, context):
-    await update.effective_message.reply_text(
-        "💎 DUO PREMIUM\n\n"
-        "Открой больше возможностей для знакомств!\n\n"
-        "✨ Дополнительные возможности\n"
-        "❤️ Больше внимания к твоей анкете\n"
-        "🔎 Расширенные функции поиска\n"
-        "💎 Особый статус Premium\n\n"
-        "Скоро здесь можно будет оформить подписку.",
-        reply_markup=main_keyboard(),
-    )
 
 async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
@@ -854,17 +845,42 @@ async def handle_text(update, context):
 
     await remember_user(update)
 
-    if context.user_data.get("report_waiting_details"):
-        handled = await handle_report_details(update, context)
-        if handled:
-            return
-
     value = update.effective_message.text.strip()
     user_id = update.effective_user.id
+
+    # Navigation always wins over an unfinished form/search/report workflow.
+    navigation = {
+        "❤️ Начать знакомства": start_registration,
+        "❤️ Смотреть анкеты": search_command,
+        "👤 Моя анкета": profile_command,
+        "💌 Мои симпатии": likes_command,
+        "💕 Взаимные симпатии": matches_command,
+        "ℹ️ Помощь": help_command,
+    }
+    if value == "💎 DUO PREMIUM":
+        clear_workflow_state(context)
+        await vip_premium_command(update, context)
+        return
+    if value == "🔙 Главное меню":
+        clear_workflow_state(context)
+        await update.effective_message.reply_text(
+            "🏠 Главное меню VIP Lounge ❤️",
+            reply_markup=main_keyboard(),
+        )
+        return
+    if value in navigation:
+        clear_workflow_state(context)
+        await navigation[value](update, context)
+        return
 
     if value == "❌ Отмена":
         await cancel(update, context)
         return
+
+    if context.user_data.get("report_waiting_details"):
+        handled = await handle_report_details(update, context)
+        if handled:
+            return
 
     if context.user_data.get("registration") is not None:
         await registration_text(update, context)
@@ -880,42 +896,6 @@ async def handle_text(update, context):
 
     if context.user_data.get("searching"):
         await choose_age(update, context)
-        return
-
-    if value == "❤️ Начать знакомства":
-        await start_registration(update, context)
-        return
-
-    if value == "❤️ Смотреть анкеты":
-        await search_command(update, context)
-        return
-
-    if value == "👤 Моя анкета":
-        await profile_command(update, context)
-        return
-
-    if value == "💌 Мои симпатии":
-        await likes_command(update, context)
-        return
-
-    if value == "💕 Взаимные симпатии":
-        await matches_command(update, context)
-        return
-        
-    if value == "💎 DUO PREMIUM":
-        await premium_command(update, context)
-        return 
-
-    if value == "ℹ️ Помощь":
-        await help_command(update, context)
-        return
-
-    if value == "🔙 Главное меню":
-        clear_workflow_state(context)
-        await update.message.reply_text(
-            "🏠 Главное меню DUO ❤️",
-            reply_markup=main_keyboard(),
-        )
         return
 
     edit_fields = {
