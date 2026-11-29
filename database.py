@@ -150,12 +150,14 @@ def reset_skips(user_id):
         conn.execute("DELETE FROM skips WHERE user_id=?",(user_id,))
 
 
-def get_candidates(user_id, min_age, max_age):
+def get_candidates(user_id, min_age, max_age, city=None, purpose=None):
     with connect() as conn:
         rows=conn.execute("""SELECT * FROM profiles WHERE user_id != ? AND age BETWEEN ? AND ?
+            AND lower(trim(city)) = lower(trim(?))
+            AND lower(trim(purpose)) = lower(trim(?))
             AND user_id NOT IN (SELECT liked_id FROM likes WHERE user_id=?)
             AND user_id NOT IN (SELECT skipped_id FROM skips WHERE user_id=?)
-            ORDER BY user_id DESC""",(user_id,min_age,max_age,user_id,user_id)).fetchall()
+            ORDER BY user_id DESC""",(user_id,min_age,max_age,city or "",purpose or "",user_id,user_id)).fetchall()
         return [dict(row) for row in rows]
 
 
@@ -225,3 +227,13 @@ def get_report(report_id):
     with connect() as conn:
         row=conn.execute("SELECT * FROM reports WHERE report_id=?", (report_id,)).fetchone()
         return dict(row) if row else None
+
+
+def delete_profile(user_id):
+    """Delete the profile and matching/report data; keep paid publication and payment history."""
+    with connect() as conn:
+        conn.execute("DELETE FROM likes WHERE user_id=? OR liked_id=?", (user_id,user_id))
+        conn.execute("DELETE FROM skips WHERE user_id=? OR skipped_id=?", (user_id,user_id))
+        conn.execute("DELETE FROM reports WHERE reporter_id=? OR target_id=?", (user_id,user_id))
+        conn.execute("DELETE FROM telegram_users WHERE user_id=?", (user_id,))
+        conn.execute("DELETE FROM profiles WHERE user_id=?", (user_id,))
