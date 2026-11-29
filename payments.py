@@ -339,6 +339,16 @@ async def paysupport_command(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
 ):
+    try:
+        from vip_access import notify_admin
+        user = update.effective_user
+        await notify_admin(
+            context.bot,
+            "🆘 Запрос в поддержку VIP Lounge. "
+            f"Пользователь: {user.id if user else 'unknown'}."
+        )
+    except Exception:
+        logger.exception("Could not notify admin about VIP support request")
     await update.effective_message.reply_text(
         "💬 Поддержка VIP Lounge\n\n"
         "Если возникла проблема с оплатой или подпиской, "
