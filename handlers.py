@@ -250,7 +250,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "❤️ Создавай взаимные симпатии.\n\n"
             "Готов начать?",
             reply_markup=ReplyKeyboardMarkup(
-                [["❤️ Начать знакомства"]],
+                [["❤️ Начать знакомства"], ["📝 Подать анкету"]],
                 resize_keyboard=True,
             ),
         )
