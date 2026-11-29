@@ -788,9 +788,10 @@ async def start_support(update, context):
     clear_workflow_state(context)
     context.user_data["support_active"] = True
     await update.effective_message.reply_text(
-        "🛟 Напиши, что случилось или с чем нужна помощь. "
-        "Можно отправить текст или фото. Я передам обращение администратору.\n\n"
-        "Для завершения нажми «❌ Завершить обращение».",
+        "🛟 Опиши, пожалуйста, свой вопрос или проблему.\n\n"
+        "Можешь отправить текст или фото — сообщение поступит в службу поддержки DUO.\n\n"
+        "После отправки мы подтвердим, что обращение принято. Пожалуйста, ожидай ответа здесь, в чате с ботом.\n\n"
+        "Чтобы завершить обращение, нажми «❌ Завершить обращение».",
         reply_markup=ReplyKeyboardMarkup(
             [["❌ Завершить обращение"]],
             resize_keyboard=True,
@@ -841,7 +842,11 @@ async def forward_support_message(update, context):
                 from_chat_id=message.chat_id,
                 message_id=message.message_id,
             )
-        await message.reply_text("✅ Сообщение передано в поддержку. Ответ придёт сюда.")
+        await message.reply_text(
+            "✅ Ваше обращение принято и передано администратору DUO.\n\n"
+            "Пожалуйста, ожидайте ответа. Как только обращение будет рассмотрено, "
+            "мы сообщим вам здесь, в чате с ботом. ❤️"
+        )
     except Exception:
         logger.exception("Could not forward support message for user %s", user.id)
         await message.reply_text("Не удалось передать сообщение. Попробуй ещё раз позже.")
