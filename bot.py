@@ -6,6 +6,7 @@ from telegram.ext import Application
 import database
 from handlers import register_handlers
 from payments import register_payment_handlers
+from vip_access import register_vip_expiry_job
 
 logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
@@ -28,6 +29,7 @@ def main():
     app = Application.builder().token(TOKEN).post_init(post_init).build()
     register_handlers(app)
     register_payment_handlers(app)
+    register_vip_expiry_job(app)
     logger.info("DUO ❤️ bot is starting...")
     app.run_polling()
 
