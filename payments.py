@@ -46,6 +46,7 @@ async def premium_command(
         return
 
     user_id = user.id
+    context.user_data.clear()
 
     keyboard = InlineKeyboardMarkup([
         [
@@ -58,10 +59,14 @@ async def premium_command(
 
     if db.is_premium(user_id):
         expiry = db.get_premium_expiry(user_id)
-
+        keyboard = InlineKeyboardMarkup([
+            [InlineKeyboardButton("🔗 Получить ссылку в группу", callback_data="vip_resend_invite")],
+            [InlineKeyboardButton("➕ Продлить на 30 дней — 300 ⭐", callback_data="buy_premium")],
+        ])
         await update.effective_message.reply_text(
             "❤️ У тебя уже активен VIP Lounge!\n\n"
-            f"Дата окончания: {expiry}",
+            f"Дата окончания: {expiry}\n\n"
+            "Можешь повторно получить приглашение или продлить подписку.",
             reply_markup=keyboard,
         )
         return
@@ -96,18 +101,7 @@ async def buy_premium(
         user_id,
     )
 
-    if db.is_premium(user_id):
-        expiry = db.get_premium_expiry(user_id)
-
-        await context.bot.send_message(
-            chat_id=user_id,
-            text=(
-                "❤️ У тебя уже активен VIP Lounge!\n"
-                f"Дата окончания: {expiry}"
-            ),
-        )
-        return
-
+    # Разрешаем продление действующей подписки: новый срок добавится к текущему.
     try:
         await context.bot.send_invoice(
             chat_id=user_id,
