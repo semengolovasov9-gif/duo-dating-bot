@@ -325,6 +325,11 @@ async def moderation_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
         if not CHANNEL_ID:
             await query.message.reply_text("Не задан LISTING_CHANNEL_ID в Railway. Публикация не выполнена.")
             return
+        with db.connect() as conn:
+            claimed = conn.execute("UPDATE listing_orders SET status='publishing' WHERE order_id=? AND status='paid_pending_review'", (order_id,)).rowcount
+        if not claimed:
+            await query.message.reply_text("Эта анкета уже обрабатывается.")
+            return
         expiry = datetime.now(timezone.utc) + timedelta(days=order["days"])
         caption = (
             f"❤️ <b>{html.escape(order['name'])}, {order['age']}</b>\n"
@@ -345,7 +350,9 @@ async def moderation_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
                 post = await context.bot.send_message(CHANNEL_ID, caption if len(caption) < 4000 else caption[:3990], parse_mode="HTML", reply_markup=contact_markup)
         except TelegramError:
             logger.exception("Failed channel publication order=%s", order_id)
-            await query.message.reply_text("Не удалось опубликовать. Проверь ID канала и права бота; заказ остаётся ожидающим.")
+            with db.connect() as conn:
+                conn.execute("UPDATE listing_orders SET status='paid_pending_review' WHERE order_id=? AND status='publishing'", (order_id,))
+            await query.message.reply_text("Не удалось опубликовать. Проверь ID канала и права бота; заказ возвращён в очередь модерации.")
             return
         with db.connect() as conn:
             conn.execute("UPDATE listing_orders SET status='published',channel_message_id=?,expires_at=? WHERE order_id=? AND status='paid_pending_review'",
@@ -389,7 +396,8 @@ async def expire_publications(context: ContextTypes.DEFAULT_TYPE):
         try:
             await context.bot.delete_message(CHANNEL_ID, row["channel_message_id"])
         except TelegramError:
-            logger.exception("Failed to delete expired listing post order=%s", row["order_id"])
+            logger.exception("Failed to delete expired listing post order=%s; will retry next run", row["order_id"])
+            continue
         with db.connect() as conn:
             conn.execute("UPDATE listing_orders SET status='expired' WHERE order_id=? AND status='published'", (row["order_id"],))
 
