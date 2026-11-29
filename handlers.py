@@ -870,10 +870,6 @@ async def handle_text(update, context):
     value = update.effective_message.text.strip()
     user_id = update.effective_user.id
 
-    # Navigation always wins over an unfinished form/search/report workflow.
-    if await listing_flow.handle_text(update, context):
-        return
-
     navigation = {
         "❤️ Начать знакомства": start_registration,
         "❤️ Смотреть анкеты": search_command,
@@ -901,6 +897,9 @@ async def handle_text(update, context):
 
     if value == "❌ Отмена":
         await cancel(update, context)
+        return
+
+    if await listing_flow.handle_text(update, context):
         return
 
     if context.user_data.get("report_waiting_details"):
