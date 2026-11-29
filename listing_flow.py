@@ -330,7 +330,7 @@ async def moderation_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
             f"❤️ <b>{html.escape(order['name'])}, {order['age']}</b>\n"
             f"📍 {html.escape(order['city'])}\n"
             f"Пол: { {'М':'Мужчина','Ж':'Женщина'}.get(order['gender'],order['gender']) }\n"
-            f"Ищет: { {'М':'Мужчин','Ж':'Женщин','Все':'Всех'}.get(order['seeking'],order['seeking]) }\n"
+            f"Ищет: { {'М':'Мужчин','Ж':'Женщин','Все':'Всех'}.get(order['seeking'],order['seeking']) }\n"
             f"Цель: {html.escape(order['purpose'])}\n\n"
             f"📝 {html.escape(order['about'] or '—')}\n\n"
             f"💎 VIP Lounge · Анкета #{order_id}"
