@@ -1012,8 +1012,14 @@ async def handle_text(update, context):
         return
     if value == "🔗 VIP Lounge | Анкеты":
         clear_workflow_state(context)
-        from payments import vip_resend_invite_callback
-        await vip_resend_invite_callback(update, context)
+        from vip_access import resend_vip_invite
+        try:
+            sent = await resend_vip_invite(context.bot, user_id)
+            if sent:
+                await update.effective_message.reply_text("🔗 Ссылка на доступ отправлена в личные сообщения.")
+        except Exception:
+            logger.exception("Could not resend VIP invite from menu for user %s", user_id)
+            await update.effective_message.reply_text("Не удалось выдать ссылку. Попробуй позже или напиши в поддержку.")
         return
     if value in ("💎 VIP Lounge", "💎 DUO PREMIUM — 10 ⭐"):
         clear_workflow_state(context)
@@ -1078,6 +1084,21 @@ async def handle_text(update, context):
         "📸 Фото": ("photo", "Отправь новое фото или удали старое:"),
         "📝 О себе": ("about", "Напиши новое описание о себе:"),
     }
+
+    if value == "🗑 Удалить анкету":
+        profile = db.get_profile(user_id)
+        if not profile:
+            await update.effective_message.reply_text("Анкета не найдена.", reply_markup=main_keyboard())
+            return
+        keyboard = InlineKeyboardMarkup([
+            [InlineKeyboardButton("🗑 Да, удалить анкету", callback_data="profile:delete_confirm")],
+            [InlineKeyboardButton("↩️ Отмена", callback_data="profile:delete_cancel")],
+        ])
+        await update.effective_message.reply_text(
+            "⚠️ Удалить анкету? Она исчезнет из поиска, а лайки, пропуски и жалобы будут очищены. Оплаченные публикации в канале не затрагиваются.",
+            reply_markup=keyboard,
+        )
+        return
 
     if value in edit_fields:
         profile = db.get_profile(user_id)
