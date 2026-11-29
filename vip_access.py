@@ -79,6 +79,22 @@ async def resend_vip_invite(bot, user_id: int):
     return True
 
 
+async def chatid_command(update, context):
+    """Show the current chat ID only to the configured administrator."""
+    user = update.effective_user
+    chat = update.effective_chat
+    if not user or not chat:
+        return
+    admin_id = _admin_id()
+    if not admin_id or user.id != admin_id:
+        await update.effective_message.reply_text("Эта команда доступна только администратору.")
+        return
+    await update.effective_message.reply_text(
+        f"ID этого чата: {chat.id}\n"
+        "Скопируй число в переменную VIP_GROUP_ID в настройках хостинга."
+    )
+
+
 async def notify_admin(bot, text: str):
     admin_id = _admin_id()
     if not admin_id:
