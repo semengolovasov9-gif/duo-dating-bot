@@ -3,7 +3,21 @@ import sqlite3
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
-DB_NAME = os.getenv("DB_PATH", "duo.db")
+LEGACY_DB_NAME = os.getenv("DB_PATH", "duo.db")
+DB_NAME = os.getenv("DUO_DB_PATH", "/data/duo.db" if Path("/data").exists() else LEGACY_DB_NAME)
+
+def _migrate_legacy_database():
+    if DB_NAME == LEGACY_DB_NAME or Path(DB_NAME).exists() or not Path(LEGACY_DB_NAME).exists():
+        return
+    Path(DB_NAME).parent.mkdir(parents=True, exist_ok=True)
+    source = sqlite3.connect(LEGACY_DB_NAME)
+    destination = sqlite3.connect(DB_NAME)
+    try:
+        source.backup(destination)
+    finally:
+        destination.close()
+        source.close()
+
 
 
 def connect():
@@ -15,6 +29,7 @@ def connect():
 
 
 def init_db():
+    _migrate_legacy_database()
     with connect() as conn:
         conn.execute("PRAGMA journal_mode = WAL")
         conn.execute("""CREATE TABLE IF NOT EXISTS profiles (
@@ -135,12 +150,14 @@ def reset_skips(user_id):
         conn.execute("DELETE FROM skips WHERE user_id=?",(user_id,))
 
 
-def get_candidates(user_id, min_age, max_age):
+def get_candidates(user_id, min_age, max_age, city=None, purpose=None):
     with connect() as conn:
         rows=conn.execute("""SELECT * FROM profiles WHERE user_id != ? AND age BETWEEN ? AND ?
+            AND lower(trim(city)) = lower(trim(?))
+            AND lower(trim(purpose)) = lower(trim(?))
             AND user_id NOT IN (SELECT liked_id FROM likes WHERE user_id=?)
             AND user_id NOT IN (SELECT skipped_id FROM skips WHERE user_id=?)
-            ORDER BY user_id DESC""",(user_id,min_age,max_age,user_id,user_id)).fetchall()
+            ORDER BY user_id DESC""",(user_id,min_age,max_age,city or "",purpose or "",user_id,user_id)).fetchall()
         return [dict(row) for row in rows]
 
 
@@ -194,5 +211,29 @@ def save_report(reporter_id, target_id, reason, details=""):
     if reporter_id == target_id:
         raise ValueError("Нельзя пожаловаться на самого себя")
     with connect() as conn:
-        conn.execute("""INSERT INTO reports(reporter_id,target_id,reason,details,created_at)
+        cursor = conn.execute("""INSERT INTO reports(reporter_id,target_id,reason,details,created_at)
             VALUES(?,?,?,?,?)""",(reporter_id,target_id,reason,details or "",datetime.now(timezone.utc).isoformat()))
+        return cursor.lastrowid
+
+
+def update_report_status(report_id, status):
+    if status not in ("new", "reviewed"):
+        raise ValueError("Invalid report status")
+    with connect() as conn:
+        conn.execute("UPDATE reports SET status=? WHERE report_id=?", (status,report_id))
+
+
+def get_report(report_id):
+    with connect() as conn:
+        row=conn.execute("SELECT * FROM reports WHERE report_id=?", (report_id,)).fetchone()
+        return dict(row) if row else None
+
+
+def delete_profile(user_id):
+    """Delete the profile and matching/report data; keep paid publication and payment history."""
+    with connect() as conn:
+        conn.execute("DELETE FROM likes WHERE user_id=? OR liked_id=?", (user_id,user_id))
+        conn.execute("DELETE FROM skips WHERE user_id=? OR skipped_id=?", (user_id,user_id))
+        conn.execute("DELETE FROM reports WHERE reporter_id=? OR target_id=?", (user_id,user_id))
+        conn.execute("DELETE FROM telegram_users WHERE user_id=?", (user_id,))
+        conn.execute("DELETE FROM profiles WHERE user_id=?", (user_id,))

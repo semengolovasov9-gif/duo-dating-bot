@@ -43,7 +43,8 @@ def main_keyboard():
             ["👤 Моя анкета", "💘 Смотреть анкеты"],
             ["❤️ Мои симпатии", "💕 Взаимные симпатии"],
             ["💎 DUO PREMIUM — 10 ⭐"],
-            ["📸 VIP Lounge | Анкеты"],
+            ["🔗 VIP Lounge | Анкеты"],
+            ["📝 Платная публикация анкеты"],
             ["🛟 Поддержка", "ℹ️ Помощь"],
         ],
         resize_keyboard=True,
@@ -100,6 +101,7 @@ def edit_keyboard():
             ["👤 Пол", "📍 Город"],
             ["💕 Кого ищу", "❤️ Цель знакомства"],
             ["📸 Фото", "📝 О себе"],
+            ["🗑 Удалить анкету"],
             ["🔙 Главное меню"],
         ],
         resize_keyboard=True,
@@ -617,7 +619,7 @@ async def show_candidate(message, user_id, context):
     min_age = context.user_data.get("min_age", 18)
     max_age = context.user_data.get("max_age", 100)
 
-    candidates = db.get_candidates(user_id, min_age, max_age)
+    candidates = db.get_candidates(user_id, min_age, max_age, city=profile["city"], purpose=profile["purpose"])
 
     candidate = None
 
@@ -917,6 +919,16 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await query.answer()
     data = query.data or ""
 
+    if data == "profile:delete_cancel":
+        await query.edit_message_text("Удаление отменено.")
+        await query.message.reply_text("Главное меню DUO ❤️", reply_markup=main_keyboard())
+        return
+    if data == "profile:delete_confirm":
+        db.delete_profile(query.from_user.id)
+        clear_workflow_state(context)
+        await query.edit_message_text("Анкета удалена. Твои данные профиля больше не участвуют в поиске.")
+        await query.message.reply_text("Чтобы начать заново, нажми 💜 Начать знакомства.", reply_markup=ReplyKeyboardMarkup([["💜 Начать знакомства"]], resize_keyboard=True))
+        return
     if data == "search:again":
         if not context.user_data.get("search_active"):
             await query.message.reply_text("Этот поиск уже завершён. Открой «Смотреть анкеты» из меню.")
@@ -993,10 +1005,21 @@ async def handle_text(update, context):
         "💕 Взаимные симпатии": matches_command,
         "ℹ️ Помощь": help_command,
         "📝 Подать анкету": listing_flow.start_listing,
-        "📸 VIP Lounge | Анкеты": listing_flow.start_listing,
+        "📝 Платная публикация анкеты": listing_flow.start_listing,
     }
     if value in ("🛟 Поддержка", "🛟 Написать в поддержку"):
         await start_support(update, context)
+        return
+    if value == "🔗 VIP Lounge | Анкеты":
+        clear_workflow_state(context)
+        from vip_access import resend_vip_invite
+        try:
+            sent = await resend_vip_invite(context.bot, user_id)
+            if sent:
+                await update.effective_message.reply_text("🔗 Ссылка на доступ отправлена в личные сообщения.")
+        except Exception:
+            logger.exception("Could not resend VIP invite from menu for user %s", user_id)
+            await update.effective_message.reply_text("Не удалось выдать ссылку. Попробуй позже или напиши в поддержку.")
         return
     if value in ("💎 VIP Lounge", "💎 DUO PREMIUM — 10 ⭐"):
         clear_workflow_state(context)
@@ -1061,6 +1084,21 @@ async def handle_text(update, context):
         "📸 Фото": ("photo", "Отправь новое фото или удали старое:"),
         "📝 О себе": ("about", "Напиши новое описание о себе:"),
     }
+
+    if value == "🗑 Удалить анкету":
+        profile = db.get_profile(user_id)
+        if not profile:
+            await update.effective_message.reply_text("Анкета не найдена.", reply_markup=main_keyboard())
+            return
+        keyboard = InlineKeyboardMarkup([
+            [InlineKeyboardButton("🗑 Да, удалить анкету", callback_data="profile:delete_confirm")],
+            [InlineKeyboardButton("↩️ Отмена", callback_data="profile:delete_cancel")],
+        ])
+        await update.effective_message.reply_text(
+            "⚠️ Удалить анкету? Она исчезнет из поиска, а лайки, пропуски и жалобы будут очищены. Оплаченные публикации в канале не затрагиваются.",
+            reply_markup=keyboard,
+        )
+        return
 
     if value in edit_fields:
         profile = db.get_profile(user_id)
