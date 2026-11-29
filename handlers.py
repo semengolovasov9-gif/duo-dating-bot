@@ -434,6 +434,7 @@ async def finish_registration(update, context):
 # ---------------- МОЯ АНКЕТА И РЕДАКТИРОВАНИЕ ----------------
 
 async def profile_command(update, context):
+    clear_workflow_state(context)
     await remember_user(update)
     profile = db.get_profile(update.effective_user.id)
 
