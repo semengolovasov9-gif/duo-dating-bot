@@ -247,10 +247,13 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     clear_workflow_state(context)
     await remember_user(update)
     profile = db.get_profile(update.effective_user.id)
+    total_users = db.get_total_users()
+    audience_line = f"👥 Нас уже в DUO: {total_users:,} человек!\n".replace(",", " ")
 
     if not profile:
         await update.message.reply_text(
             "💜 <b>DUO</b> <i>— знакомства со смыслом</i>\n"
+            + audience_line
             "━━━━━━━━━━━━━━━━━━\n\n"
             "✨ Добро пожаловать в пространство новых чувств!\n\n"
             "💞 Находи людей, близких по духу\n"
@@ -269,7 +272,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     else:
         await update.message.reply_text(
             "❤️ С возвращением в DUO!\n"
-            "Твои новые знакомства начинаются здесь.",
+            + audience_line
+            + "Твои новые знакомства начинаются здесь.",
             reply_markup=main_keyboard(),
         )
 
