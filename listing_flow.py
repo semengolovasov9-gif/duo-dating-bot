@@ -404,5 +404,5 @@ async def expire_publications(context: ContextTypes.DEFAULT_TYPE):
 
 def register_listing_callbacks(app):
     from telegram.ext import CallbackQueryHandler
-    app.add_handler(CallbackQueryHandler(package_callback, pattern=r"\Alisting:package:(7|14|30)\Z"), group=-1)
-    app.add_handler(CallbackQueryHandler(moderation_callback, pattern=r"\Alisting:(approve|reject):\d+\Z"), group=-1)
+    app.add_handler(CallbackQueryHandler(package_callback, pattern=r"\Alisting:package:(7|14|30)\Z"))
+    app.add_handler(CallbackQueryHandler(moderation_callback, pattern=r"\Alisting:(approve|reject):\d+\Z")
