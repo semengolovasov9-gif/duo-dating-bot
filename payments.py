@@ -156,6 +156,26 @@ async def buy_premium(
         )
 
 
+async def vip_resend_invite_callback(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+):
+    query = update.callback_query
+    if not query:
+        return
+    await query.answer()
+    try:
+        from vip_access import resend_vip_invite
+        sent = await resend_vip_invite(context.bot, query.from_user.id)
+        if sent:
+            await query.message.reply_text("✅ Персональная ссылка отправлена тебе в личные сообщения.")
+    except Exception:
+        logger.exception("Could not resend VIP invite for user %s", query.from_user.id)
+        await query.message.reply_text(
+            "Не удалось создать приглашение. Попробуй позже или напиши в поддержку."
+        )
+
+
 async def precheckout_handler(
     update: Update,
     context: ContextTypes.DEFAULT_TYPE,
@@ -347,6 +367,14 @@ def register_payment_handlers(app: Application):
         CallbackQueryHandler(
             buy_premium,
             pattern=r"\Abuy_premium\Z",
+        ),
+        group=-1,
+    )
+
+    app.add_handler(
+        CallbackQueryHandler(
+            vip_resend_invite_callback,
+            pattern=r"\Avip_resend_invite\Z",
         ),
         group=-1,
     )
