@@ -29,6 +29,7 @@ def connect():
 
 
 def init_db():
+    _migrate_legacy_database()
     with connect() as conn:
         conn.execute("PRAGMA journal_mode = WAL")
         conn.execute("""CREATE TABLE IF NOT EXISTS profiles (
