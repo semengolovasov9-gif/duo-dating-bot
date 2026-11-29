@@ -67,6 +67,18 @@ async def send_vip_invite(bot, user_id: int, expiry_value: str):
     )
 
 
+async def resend_vip_invite(bot, user_id: int):
+    expiry_value = db.get_premium_expiry(user_id)
+    if not expiry_value or not db.is_premium(user_id):
+        await bot.send_message(
+            chat_id=user_id,
+            text="Активной VIP-подписки нет. Оформи подписку, чтобы получить доступ.",
+        )
+        return False
+    await send_vip_invite(bot, user_id, expiry_value)
+    return True
+
+
 async def notify_admin(bot, text: str):
     admin_id = _admin_id()
     if not admin_id:
