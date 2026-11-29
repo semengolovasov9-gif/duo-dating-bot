@@ -24,7 +24,7 @@ import database as db
 logger = logging.getLogger(__name__)
 
 
-# Настройки DUO Premium
+# Настройки VIP Lounge
 # VIP Lounge: 300 Telegram Stars за 30 дней.
 PREMIUM_PRICE_STARS = 300
 PREMIUM_DAYS = 30
@@ -50,7 +50,7 @@ async def premium_command(
     keyboard = InlineKeyboardMarkup([
         [
             InlineKeyboardButton(
-                "👑 Купить DUO Premium",
+                "👑 Купить VIP Lounge",
                 callback_data="buy_premium",
             )
         ]
@@ -60,14 +60,14 @@ async def premium_command(
         expiry = db.get_premium_expiry(user_id)
 
         await update.effective_message.reply_text(
-            "❤️ У тебя уже активен DUO Premium!\n\n"
+            "❤️ У тебя уже активен VIP Lounge!\n\n"
             f"Дата окончания: {expiry}",
             reply_markup=keyboard,
         )
         return
 
     await update.effective_message.reply_text(
-        "👑 DUO Premium\n\n"
+        "👑 VIP Lounge\n\n"
         f"Стоимость: {PREMIUM_PRICE_STARS} ⭐\n"
         f"Срок действия: {PREMIUM_DAYS} дней\n\n"
         "Подписка даёт доступ в закрытую группу VIP Lounge на 30 дней.\n\n"
@@ -92,7 +92,7 @@ async def buy_premium(
     user_id = user.id
 
     logger.info(
-        "DUO Premium: пользователь %s нажал кнопку покупки",
+        "VIP Lounge: пользователь %s нажал кнопку покупки",
         user_id,
     )
 
@@ -102,7 +102,7 @@ async def buy_premium(
         await context.bot.send_message(
             chat_id=user_id,
             text=(
-                "❤️ У тебя уже активен DUO Premium!\n"
+                "❤️ У тебя уже активен VIP Lounge!\n"
                 f"Дата окончания: {expiry}"
             ),
         )
@@ -111,16 +111,16 @@ async def buy_premium(
     try:
         await context.bot.send_invoice(
             chat_id=user_id,
-            title="DUO Premium",
+            title="VIP Lounge",
             description=(
-                f"Подписка DUO Premium на {PREMIUM_DAYS} дней"
+                f"Подписка VIP Lounge на {PREMIUM_DAYS} дней"
             ),
             payload=make_premium_payload(user_id),
             provider_token="",
             currency="XTR",
             prices=[
                 LabeledPrice(
-                    label=f"DUO Premium — {PREMIUM_DAYS} дней",
+                    label=f"VIP Lounge — {PREMIUM_DAYS} дней",
                     amount=PREMIUM_PRICE_STARS,
                 )
             ],
@@ -128,20 +128,20 @@ async def buy_premium(
         )
 
         logger.info(
-            "DUO Premium: счёт отправлен пользователю %s",
+            "VIP Lounge: счёт отправлен пользователю %s",
             user_id,
         )
 
     except TelegramError:
         logger.exception(
-            "DUO Premium: Telegram не смог отправить счёт пользователю %s",
+            "VIP Lounge: Telegram не смог отправить счёт пользователю %s",
             user_id,
         )
 
         await context.bot.send_message(
             chat_id=user_id,
             text=(
-                "Не удалось открыть оплату DUO Premium.\n\n"
+                "Не удалось открыть оплату VIP Lounge.\n\n"
                 "Попробуй ещё раз немного позже. "
                 "Если проблема повторится, обратись в поддержку."
             ),
@@ -149,7 +149,7 @@ async def buy_premium(
 
     except Exception:
         logger.exception(
-            "DUO Premium: непредвиденная ошибка при отправке счёта, user_id=%s",
+            "VIP Lounge: непредвиденная ошибка при отправке счёта, user_id=%s",
             user_id,
         )
 
@@ -181,7 +181,7 @@ async def precheckout_handler(
         or query.total_amount != PREMIUM_PRICE_STARS
     ):
         logger.warning(
-            "DUO Premium: проверка платежа не пройдена, user_id=%s",
+            "VIP Lounge: проверка платежа не пройдена, user_id=%s",
             query.from_user.id,
         )
 
@@ -198,13 +198,13 @@ async def precheckout_handler(
         await query.answer(ok=True)
 
         logger.info(
-            "DUO Premium: предварительная проверка платежа пройдена, user_id=%s",
+            "VIP Lounge: предварительная проверка платежа пройдена, user_id=%s",
             query.from_user.id,
         )
 
     except TelegramError:
         logger.exception(
-            "DUO Premium: ошибка подтверждения предварительного платежа"
+            "VIP Lounge: ошибка подтверждения предварительного платежа"
         )
 
 
@@ -229,7 +229,7 @@ async def successful_payment_handler(
         or payment.total_amount != PREMIUM_PRICE_STARS
     ):
         logger.error(
-            "DUO Premium: некорректные параметры успешного платежа, user_id=%s",
+            "VIP Lounge: некорректные параметры успешного платежа, user_id=%s",
             user_id,
         )
 
@@ -251,7 +251,7 @@ async def successful_payment_handler(
             expiry = db.get_premium_expiry(user_id)
 
             logger.info(
-                "DUO Premium: подписка активирована, user_id=%s",
+                "VIP Lounge: подписка активирована, user_id=%s",
                 user_id,
             )
 
@@ -279,7 +279,7 @@ async def successful_payment_handler(
 
         else:
             logger.warning(
-                "DUO Premium: повторно получен уже обработанный платёж, user_id=%s",
+                "VIP Lounge: повторно получен уже обработанный платёж, user_id=%s",
                 user_id,
             )
 
@@ -291,7 +291,7 @@ async def successful_payment_handler(
 
     except Exception:
         logger.exception(
-            "DUO Premium: ошибка активации подписки, user_id=%s",
+            "VIP Lounge: ошибка активации подписки, user_id=%s",
             user_id,
         )
 
@@ -306,17 +306,18 @@ async def terms_command(
     context: ContextTypes.DEFAULT_TYPE,
 ):
     await update.effective_message.reply_text(
-        "📜 Условия DUO Premium\n\n"
+        "📜 Условия VIP Lounge\n\n"
         "1. Подписка действует 30 дней после успешной оплаты.\n"
         "2. Стоимость указывается в Telegram Stars "
         "перед подтверждением покупки.\n"
         "3. Автоматического продления подписки нет.\n"
         "4. Повторная оплата продлевает срок действия подписки.\n"
-        "5. Режим знакомств 18+ пока находится в разработке "
-        "и не является доступной функцией.\n"
-        "6. Запрещены принуждение, шантаж и публикация "
+        "5. Доступ выдаётся в закрытую группу VIP Lounge "
+        "по персональной одноразовой ссылке.\n"
+        "6. После окончания подписки доступ к группе отзывается.\n"
+        "7. Запрещены принуждение, шантаж и публикация "
         "интимных материалов без согласия.\n"
-        "7. По вопросам оплаты используй /paysupport."
+        "8. По вопросам оплаты используй /paysupport."
     )
 
 
@@ -325,11 +326,11 @@ async def paysupport_command(
     context: ContextTypes.DEFAULT_TYPE,
 ):
     await update.effective_message.reply_text(
-        "💬 Поддержка DUO Premium\n\n"
+        "💬 Поддержка VIP Lounge\n\n"
         "Если возникла проблема с оплатой или подпиской, "
         "не оплачивай повторно.\n\n"
-        "Команда поддержки пока находится в настройке. "
-        "Связь с администратором будет добавлена отдельно."
+        "Если доступ не выдан после оплаты, не оплачивай повторно. "
+        "Администратор получит уведомление и поможет восстановить доступ."
     )
 
 
