@@ -1,2 +1,15 @@
+# Local secrets and runtime data
+.env
+.env.*
+!.env.example
+*.db
+*.sqlite3
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+logs/
+*.log
+
 # Google App Engine generated folder
 appengine-generated/
