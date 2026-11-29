@@ -671,7 +671,7 @@ async def choose_age(update, context):
     value = update.message.text.strip()
     import re
 
-    match = re.fullmatch(r"\\s*(\\d{1,3})\\s*-\\s*(\\d{1,3})\\s*", value)
+    match = re.fullmatch(r"\s*(\d{1,3})\s*-\s*(\d{1,3})\s*", value)
     if not match:
         await update.message.reply_text(
             "❗ Неверный формат. Введи диапазон через дефис, например 18-29."
