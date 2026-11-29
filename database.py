@@ -3,7 +3,21 @@ import sqlite3
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
-DB_NAME = os.getenv("DB_PATH", "duo.db")
+LEGACY_DB_NAME = os.getenv("DB_PATH", "duo.db")
+DB_NAME = os.getenv("DUO_DB_PATH", "/data/duo.db" if Path("/data").exists() else LEGACY_DB_NAME)
+
+def _migrate_legacy_database():
+    if DB_NAME == LEGACY_DB_NAME or Path(DB_NAME).exists() or not Path(LEGACY_DB_NAME).exists():
+        return
+    Path(DB_NAME).parent.mkdir(parents=True, exist_ok=True)
+    source = sqlite3.connect(LEGACY_DB_NAME)
+    destination = sqlite3.connect(DB_NAME)
+    try:
+        source.backup(destination)
+    finally:
+        destination.close()
+        source.close()
+
 
 
 def connect():
@@ -196,3 +210,13 @@ def save_report(reporter_id, target_id, reason, details=""):
     with connect() as conn:
         conn.execute("""INSERT INTO reports(reporter_id,target_id,reason,details,created_at)
             VALUES(?,?,?,?,?)""",(reporter_id,target_id,reason,details or "",datetime.now(timezone.utc).isoformat()))
+
+
+def delete_profile(user_id):
+    """Delete profile and its matching/report history while retaining payment records and paid listings."""
+    with connect() as conn:
+        conn.execute("DELETE FROM likes WHERE user_id=? OR liked_id=?", (user_id,user_id))
+        conn.execute("DELETE FROM skips WHERE user_id=? OR skipped_id=?", (user_id,user_id))
+        conn.execute("DELETE FROM reports WHERE reporter_id=? OR target_id=?", (user_id,user_id))
+        conn.execute("DELETE FROM telegram_users WHERE user_id=?", (user_id,))
+        conn.execute("DELETE FROM profiles WHERE user_id=?", (user_id,))
