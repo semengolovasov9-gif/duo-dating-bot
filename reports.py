@@ -48,7 +48,8 @@ async def report_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     parts = data.split(":")
     if len(parts) == 3 and parts[1] == "mark" and parts[2].isdigit():
-        admin = int(os.getenv("ADMIN_ID", "0") or 0)
+        admin_value = os.getenv("ADMIN_ID", "").strip()
+    admin = int(admin_value) if admin_value.isdigit() else 0
         if query.from_user.id != admin or not admin:
             await query.edit_message_text("Доступ закрыт.")
             return
