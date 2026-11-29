@@ -209,15 +209,19 @@ def save_report(reporter_id, target_id, reason, details=""):
     if reporter_id == target_id:
         raise ValueError("Нельзя пожаловаться на самого себя")
     with connect() as conn:
-        conn.execute("""INSERT INTO reports(reporter_id,target_id,reason,details,created_at)
+        cursor = conn.execute("""INSERT INTO reports(reporter_id,target_id,reason,details,created_at)
             VALUES(?,?,?,?,?)""",(reporter_id,target_id,reason,details or "",datetime.now(timezone.utc).isoformat()))
+        return cursor.lastrowid
 
 
-def delete_profile(user_id):
-    """Delete profile and its matching/report history while retaining payment records and paid listings."""
+def update_report_status(report_id, status):
+    if status not in ("new", "reviewed"):
+        raise ValueError("Invalid report status")
     with connect() as conn:
-        conn.execute("DELETE FROM likes WHERE user_id=? OR liked_id=?", (user_id,user_id))
-        conn.execute("DELETE FROM skips WHERE user_id=? OR skipped_id=?", (user_id,user_id))
-        conn.execute("DELETE FROM reports WHERE reporter_id=? OR target_id=?", (user_id,user_id))
-        conn.execute("DELETE FROM telegram_users WHERE user_id=?", (user_id,))
-        conn.execute("DELETE FROM profiles WHERE user_id=?", (user_id,))
+        conn.execute("UPDATE reports SET status=? WHERE report_id=?", (status,report_id))
+
+
+def get_report(report_id):
+    with connect() as conn:
+        row=conn.execute("SELECT * FROM reports WHERE report_id=?", (report_id,)).fetchone()
+        return dict(row) if row else None
