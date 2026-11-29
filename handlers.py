@@ -974,6 +974,7 @@ async def handle_text(update, context):
     navigation = {
         "❤️ Начать знакомства": start_registration,
         "❤️ Смотреть анкеты": search_command,
+        "💘 Смотреть анкеты": search_command,
         "👤 Моя анкета": profile_command,
         "❤️ Мои симпатии": likes_command,
         "💌 Мои симпатии": likes_command,
