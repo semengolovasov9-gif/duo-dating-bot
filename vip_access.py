@@ -56,7 +56,7 @@ async def send_vip_invite(bot, user_id: int, expiry_value: str):
     await bot.send_message(
         chat_id=user_id,
         text=(
-            "🎉 Оплата 300 ⭐ прошла успешно!\n\n"
+            "🎉 Оплата Telegram Stars прошла успешно!\n\n"
             "Твоя подписка VIP Lounge активна 30 дней. "
             "Вот персональная ссылка для входа в закрытую группу "
             "(она одноразовая и действует до окончания подписки):\n"
