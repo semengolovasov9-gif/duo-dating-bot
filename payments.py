@@ -25,8 +25,8 @@ logger = logging.getLogger(__name__)
 
 
 # Настройки VIP Lounge
-# VIP Lounge: 300 Telegram Stars за 30 дней.
-PREMIUM_PRICE_STARS = 300
+# ВРЕМЕННАЯ ПРОВЕРКА: 10 Telegram Stars за 30 дней. После теста вернуть 300.
+PREMIUM_PRICE_STARS = 10
 PREMIUM_DAYS = 30
 
 PREMIUM_PAYLOAD_PREFIX = "duo_premium_30d"
@@ -61,7 +61,7 @@ async def premium_command(
         expiry = db.get_premium_expiry(user_id)
         keyboard = InlineKeyboardMarkup([
             [InlineKeyboardButton("🔗 Получить ссылку в группу", callback_data="vip_resend_invite")],
-            [InlineKeyboardButton("➕ Продлить на 30 дней — 300 ⭐", callback_data="buy_premium")],
+            [InlineKeyboardButton("➕ Продлить на 30 дней — 10 ⭐", callback_data="buy_premium")],
         ])
         await update.effective_message.reply_text(
             "❤️ У тебя уже активен VIP Lounge!\n\n"
