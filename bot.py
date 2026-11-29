@@ -8,6 +8,7 @@ import database
 from handlers import register_handlers
 from payments import register_payment_handlers
 from vip_access import register_vip_expiry_job, notify_admin
+import listing_flow
 
 logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
@@ -29,6 +30,8 @@ async def post_init(application):
         BotCommand("premium", "Подписка VIP Lounge"),
         BotCommand("terms", "Условия подписки"),
         BotCommand("paysupport", "Поддержка по оплате"),
+        BotCommand("listing", "Подать анкету на публикацию"),
+        BotCommand("channelid", "Получить ID чата или канала"),
     ])
 
 
@@ -63,6 +66,8 @@ def main():
     register_handlers(app)
     register_payment_handlers(app)
     register_vip_expiry_job(app)
+    if app.job_queue:
+        app.job_queue.run_repeating(listing_flow.expire_publications, interval=3600, first=60, name="listing-expiry")
     app.add_error_handler(error_handler)
     logger.info("DUO ❤️ bot is starting...")
     app.run_polling()

@@ -56,7 +56,7 @@ async def send_vip_invite(bot, user_id: int, expiry_value: str):
     await bot.send_message(
         chat_id=user_id,
         text=(
-            "🎉 Оплата 300 ⭐ прошла успешно!\n\n"
+            "🎉 Оплата Telegram Stars прошла успешно!\n\n"
             "Твоя подписка VIP Lounge активна 30 дней. "
             "Вот персональная ссылка для входа в закрытую группу "
             "(она одноразовая и действует до окончания подписки):\n"
@@ -90,8 +90,8 @@ async def chatid_command(update, context):
         await update.effective_message.reply_text("Эта команда доступна только администратору.")
         return
     await update.effective_message.reply_text(
-        f"ID этого чата: {chat.id}\n"
-        "Скопируй число в переменную VIP_GROUP_ID в настройках хостинга."
+        f"ID этого чата/канала: {chat.id}\n"
+        "Скопируй число в VIP_GROUP_ID (для группы) или LISTING_CHANNEL_ID (для канала) в настройках хостинга."
     )
 
 

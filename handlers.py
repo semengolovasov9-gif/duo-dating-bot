@@ -18,6 +18,7 @@ from telegram.ext import (
 )
 
 import database as db
+import listing_flow
 from payments import premium_command as vip_premium_command
 from reports import (
     register_report_handlers,
@@ -42,6 +43,7 @@ def main_keyboard():
             ["💌 Мои симпатии", "💕 Взаимные симпатии"],
             ["ℹ️ Помощь"],
             ["💎 VIP Lounge"],
+            ["📝 Подать анкету"],
         ],
         resize_keyboard=True,
     )
@@ -190,7 +192,7 @@ def clear_workflow_state(context, include_report=True):
         "registration", "name", "age", "city", "gender", "seeking",
         "purpose", "photo", "about", "state", "edit_field",
         "searching", "search_active", "custom_age", "custom_min", "min_age", "max_age",
-        "current_candidate",
+        "current_candidate", "listing_form_state", "listing_draft",
     ]
     if include_report:
         keys.extend(["report_target", "report_reason", "report_waiting_details"])
@@ -248,7 +250,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             "❤️ Создавай взаимные симпатии.\n\n"
             "Готов начать?",
             reply_markup=ReplyKeyboardMarkup(
-                [["❤️ Начать знакомства"]],
+                [["❤️ Начать знакомства"], ["📝 Подать анкету"]],
                 resize_keyboard=True,
             ),
         )
@@ -868,7 +870,6 @@ async def handle_text(update, context):
     value = update.effective_message.text.strip()
     user_id = update.effective_user.id
 
-    # Navigation always wins over an unfinished form/search/report workflow.
     navigation = {
         "❤️ Начать знакомства": start_registration,
         "❤️ Смотреть анкеты": search_command,
@@ -876,6 +877,7 @@ async def handle_text(update, context):
         "💌 Мои симпатии": likes_command,
         "💕 Взаимные симпатии": matches_command,
         "ℹ️ Помощь": help_command,
+        "📝 Подать анкету": listing_flow.start_listing,
     }
     if value == "💎 VIP Lounge":
         clear_workflow_state(context)
@@ -895,6 +897,9 @@ async def handle_text(update, context):
 
     if value == "❌ Отмена":
         await cancel(update, context)
+        return
+
+    if await listing_flow.handle_text(update, context):
         return
 
     if context.user_data.get("report_waiting_details"):
@@ -950,6 +955,9 @@ async def handle_text(update, context):
 async def handle_photo(update, context):
     await remember_user(update)
 
+    if await listing_flow.handle_photo(update, context):
+        return
+
     if await registration_photo(update, context):
         return
 
@@ -972,9 +980,11 @@ def register_handlers(app: Application):
     app.add_handler(CommandHandler("likes", likes_command))
     app.add_handler(CommandHandler("matches", matches_command))
     app.add_handler(CommandHandler("help", help_command))
+    app.add_handler(CommandHandler("listing", listing_flow.start_listing))
 
     # Специализированные жалобы обрабатываются раньше общего callback-handler.
     register_report_handlers(app, group=-1)
+    listing_flow.register_listing_callbacks(app)
     app.add_handler(CallbackQueryHandler(callback_handler))
     app.add_handler(MessageHandler(filters.PHOTO, handle_photo))
     app.add_handler(

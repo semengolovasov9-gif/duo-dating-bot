@@ -42,6 +42,23 @@ def init_db():
             reason TEXT NOT NULL, details TEXT NOT NULL DEFAULT '',
             status TEXT NOT NULL DEFAULT 'new', created_at TEXT NOT NULL)""")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status, created_at)")
+        conn.execute("""CREATE TABLE IF NOT EXISTS listing_drafts (
+            user_id INTEGER PRIMARY KEY, name TEXT NOT NULL, age INTEGER NOT NULL,
+            city TEXT NOT NULL, gender TEXT NOT NULL, seeking TEXT NOT NULL,
+            purpose TEXT NOT NULL, photo TEXT DEFAULT '', about TEXT NOT NULL,
+            contact_ok INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL
+        )""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS listing_orders (
+            order_id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL,
+            days INTEGER NOT NULL, amount INTEGER NOT NULL, currency TEXT DEFAULT 'XTR',
+            telegram_charge_id TEXT UNIQUE, name TEXT NOT NULL, age INTEGER NOT NULL,
+            city TEXT NOT NULL, gender TEXT NOT NULL, seeking TEXT NOT NULL,
+            purpose TEXT NOT NULL, photo TEXT DEFAULT '', about TEXT NOT NULL,
+            contact_ok INTEGER NOT NULL DEFAULT 0, status TEXT NOT NULL DEFAULT 'invoice_pending',
+            channel_message_id INTEGER, created_at TEXT NOT NULL, expires_at TEXT,
+            rejection_reason TEXT DEFAULT ''
+        )""")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_listing_orders_status ON listing_orders(status)")
 
 
 def get_profile(user_id):
