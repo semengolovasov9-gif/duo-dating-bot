@@ -573,6 +573,7 @@ async def edit_photo(update, context):
 # ---------------- ПОИСК АНКЕТ ----------------
 
 async def search_command(update, context):
+    clear_workflow_state(context)
     await remember_user(update)
     profile = db.get_profile(update.effective_user.id)
 
@@ -742,6 +743,7 @@ async def custom_age_text(update, context):
 # ---------------- ЛАЙКИ, ВЗАИМНОСТЬ И CALLBACK ----------------
 
 async def likes_command(update, context):
+    clear_workflow_state(context)
     await remember_user(update)
     user_id = update.effective_user.id
     profiles = db.get_likes(user_id)
@@ -759,6 +761,7 @@ async def likes_command(update, context):
 
 
 async def matches_command(update, context):
+    clear_workflow_state(context)
     await remember_user(update)
     profiles = db.get_matches(update.effective_user.id)
     if not profiles:
@@ -776,6 +779,7 @@ async def matches_command(update, context):
 
 
 async def help_command(update, context):
+    clear_workflow_state(context)
     await update.effective_message.reply_text(
         "DUO ❤️ — знакомства и общение.\n\n"
         "👤 Создай свою анкету.\n"
