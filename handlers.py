@@ -189,7 +189,7 @@ def clear_workflow_state(context, include_report=True):
     keys = [
         "registration", "name", "age", "city", "gender", "seeking",
         "purpose", "photo", "about", "state", "edit_field",
-        "searching", "custom_age", "custom_min", "min_age", "max_age",
+        "searching", "search_active", "custom_age", "custom_min", "min_age", "max_age",
         "current_candidate",
     ]
     if include_report:
@@ -676,6 +676,7 @@ async def choose_age(update, context):
     if value in ranges:
         context.user_data["min_age"], context.user_data["max_age"] = ranges[value]
         context.user_data.pop("searching", None)
+        context.user_data["search_active"] = True
         db.reset_skips(update.effective_user.id)
 
         await update.message.reply_text(
@@ -732,6 +733,7 @@ async def custom_age_text(update, context):
     context.user_data["max_age"] = age
     context.user_data.pop("custom_age", None)
     context.user_data.pop("searching", None)
+    context.user_data["search_active"] = True
     db.reset_skips(update.effective_user.id)
 
     await update.message.reply_text(
@@ -802,9 +804,15 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     data = query.data or ""
 
     if data == "search:again":
+        if not context.user_data.get("search_active"):
+            await query.message.reply_text("Этот поиск уже завершён. Открой «Смотреть анкеты» из меню.")
+            return
         await show_candidate(query.message, query.from_user.id, context)
         return
     if data == "search:range":
+        if not context.user_data.get("search_active"):
+            await query.message.reply_text("Этот поиск уже завершён. Открой «Смотреть анкеты» из меню.")
+            return
         context.user_data["searching"] = True
         await query.message.reply_text(
             "Выбери новый возрастной диапазон:", reply_markup=age_keyboard()
@@ -817,6 +825,12 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     action, target_id = parts[1], int(parts[2])
     user_id = query.from_user.id
     if action not in ("like", "skip") or target_id == user_id:
+        return
+    if (
+        not context.user_data.get("search_active")
+        or context.user_data.get("current_candidate") != target_id
+    ):
+        await query.message.reply_text("Эта кнопка устарела. Открой актуальные анкеты через меню.")
         return
     target = db.get_profile(target_id)
     if not target:
