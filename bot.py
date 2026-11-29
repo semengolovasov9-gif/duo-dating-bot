@@ -1,6 +1,7 @@
 import os
 import logging
 
+from telegram import BotCommand
 from telegram.ext import Application
 
 import database
@@ -20,20 +21,26 @@ TOKEN = os.getenv("BOT_TOKEN")
 async def post_init(application):
     # Keep the Telegram command list synchronized with supported commands.
     await application.bot.set_my_commands([
-        ("start", "Открыть главное меню"),
-        ("profile", "Моя анкета"),
-        ("search", "Смотреть анкеты"),
-        ("likes", "Мои симпатии"),
-        ("matches", "Взаимные симпатии"),
-        ("premium", "Подписка VIP Lounge"),
-        ("terms", "Условия подписки"),
-        ("paysupport", "Поддержка по оплате"),
+        BotCommand("start", "Открыть главное меню"),
+        BotCommand("profile", "Моя анкета"),
+        BotCommand("search", "Смотреть анкеты"),
+        BotCommand("likes", "Мои симпатии"),
+        BotCommand("matches", "Взаимные симпатии"),
+        BotCommand("premium", "Подписка VIP Lounge"),
+        BotCommand("terms", "Условия подписки"),
+        BotCommand("paysupport", "Поддержка по оплате"),
     ])
 
 
 async def error_handler(update, context):
     error = context.error
-    logger.exception("Unhandled Telegram update error", exc_info=error)
+    if error:
+        logger.error(
+            "Unhandled Telegram update error",
+            exc_info=(type(error), error, error.__traceback__),
+        )
+    else:
+        logger.error("Unhandled Telegram update error without exception details")
     try:
         user = update.effective_user if update else None
         user_label = str(user.id) if user else "unknown"
