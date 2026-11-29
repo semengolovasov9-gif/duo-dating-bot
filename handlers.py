@@ -194,6 +194,7 @@ def clear_workflow_state(context, include_report=True):
         "purpose", "photo", "about", "state", "edit_field",
         "searching", "search_active", "custom_age", "custom_min", "min_age", "max_age",
         "current_candidate", "listing_form_state", "listing_draft",
+        "support_active",
     ]
     if include_report:
         keys.extend(["report_target", "report_reason", "report_waiting_details"])
@@ -977,7 +978,7 @@ async def handle_text(update, context):
     user_id = update.effective_user.id
 
     navigation = {
-        "❤️ Начать знакомства": start_registration,
+        "💜 Начать знакомства": start_registration,
         "❤️ Смотреть анкеты": search_command,
         "💘 Смотреть анкеты": search_command,
         "👤 Моя анкета": profile_command,
@@ -991,9 +992,6 @@ async def handle_text(update, context):
     if value in ("🛟 Поддержка", "🛟 Написать в поддержку"):
         await start_support(update, context)
         return
-    if context.user_data.get("support_active"):
-        if await forward_support_message(update, context):
-            return
     if value in ("💎 VIP Lounge", "💎 DUO PREMIUM — 10 ⭐"):
         clear_workflow_state(context)
         await vip_premium_command(update, context)
@@ -1009,6 +1007,9 @@ async def handle_text(update, context):
         clear_workflow_state(context)
         await navigation[value](update, context)
         return
+    if context.user_data.get("support_active"):
+        if await forward_support_message(update, context):
+            return
 
     if value == "❌ Отмена":
         await cancel(update, context)
