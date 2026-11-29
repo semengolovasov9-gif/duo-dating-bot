@@ -31,6 +31,7 @@ async def post_init(application):
         BotCommand("terms", "Условия подписки"),
         BotCommand("paysupport", "Поддержка по оплате"),
         BotCommand("listing", "Подать анкету на публикацию"),
+        BotCommand("channelid", "Получить ID чата или канала"),
     ])
 
 
