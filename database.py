@@ -1,10 +1,13 @@
+import os
 import sqlite3
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
-DB_NAME = "duo.db"
+DB_NAME = os.getenv("DB_PATH", "duo.db")
 
 
 def connect():
+    Path(DB_NAME).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_NAME, timeout=30)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")

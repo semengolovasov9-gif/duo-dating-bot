@@ -1,11 +1,13 @@
 import os
 import logging
 
+from telegram import BotCommand
 from telegram.ext import Application
 
 import database
 from handlers import register_handlers
 from payments import register_payment_handlers
+from vip_access import register_vip_expiry_job, notify_admin
 
 logging.basicConfig(
     format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
@@ -17,8 +19,40 @@ TOKEN = os.getenv("BOT_TOKEN")
 
 
 async def post_init(application):
-    # Hide Telegram command list; DUO reply-keyboard menu remains available.
-    await application.bot.set_my_commands([])
+    # Keep the Telegram command list synchronized with supported commands.
+    await application.bot.set_my_commands([
+        BotCommand("start", "Открыть главное меню"),
+        BotCommand("profile", "Моя анкета"),
+        BotCommand("search", "Смотреть анкеты"),
+        BotCommand("likes", "Мои симпатии"),
+        BotCommand("matches", "Взаимные симпатии"),
+        BotCommand("premium", "Подписка VIP Lounge"),
+        BotCommand("terms", "Условия подписки"),
+        BotCommand("paysupport", "Поддержка по оплате"),
+    ])
+
+
+async def error_handler(update, context):
+    error = context.error
+    if error:
+        logger.error(
+            "Unhandled Telegram update error",
+            exc_info=(type(error), error, error.__traceback__),
+        )
+    else:
+        logger.error("Unhandled Telegram update error without exception details")
+    try:
+        user = update.effective_user if update else None
+        user_label = str(user.id) if user else "unknown"
+        await notify_admin(
+            context.bot,
+            "⚠️ Ошибка в работе бота. "
+            f"Пользователь: {user_label}. "
+            f"Тип: {type(error).__name__ if error else 'unknown'}. "
+            f"Подробности: {str(error)[:700] if error else 'нет данных'}"
+        )
+    except Exception:
+        logger.exception("Could not forward unhandled error to admin")
 
 
 def main():
@@ -28,6 +62,8 @@ def main():
     app = Application.builder().token(TOKEN).post_init(post_init).build()
     register_handlers(app)
     register_payment_handlers(app)
+    register_vip_expiry_job(app)
+    app.add_error_handler(error_handler)
     logger.info("DUO ❤️ bot is starting...")
     app.run_polling()
 

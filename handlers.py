@@ -18,6 +18,7 @@ from telegram.ext import (
 )
 
 import database as db
+from payments import premium_command as vip_premium_command
 from reports import (
     register_report_handlers,
     handle_report_details,
@@ -40,7 +41,7 @@ def main_keyboard():
             ["❤️ Смотреть анкеты", "👤 Моя анкета"],
             ["💌 Мои симпатии", "💕 Взаимные симпатии"],
             ["ℹ️ Помощь"],
-            ["💎 DUO PREMIUM"],
+            ["💎 VIP Lounge"],
         ],
         resize_keyboard=True,
     )
@@ -188,7 +189,7 @@ def clear_workflow_state(context, include_report=True):
     keys = [
         "registration", "name", "age", "city", "gender", "seeking",
         "purpose", "photo", "about", "state", "edit_field",
-        "searching", "custom_age", "custom_min", "min_age", "max_age",
+        "searching", "search_active", "custom_age", "custom_min", "min_age", "max_age",
         "current_candidate",
     ]
     if include_report:
@@ -232,6 +233,7 @@ async def start_registration(update, context):
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    clear_workflow_state(context)
     await remember_user(update)
     profile = db.get_profile(update.effective_user.id)
 
@@ -432,6 +434,7 @@ async def finish_registration(update, context):
 # ---------------- МОЯ АНКЕТА И РЕДАКТИРОВАНИЕ ----------------
 
 async def profile_command(update, context):
+    clear_workflow_state(context)
     await remember_user(update)
     profile = db.get_profile(update.effective_user.id)
 
@@ -571,6 +574,7 @@ async def edit_photo(update, context):
 # ---------------- ПОИСК АНКЕТ ----------------
 
 async def search_command(update, context):
+    clear_workflow_state(context)
     await remember_user(update)
     profile = db.get_profile(update.effective_user.id)
 
@@ -672,6 +676,7 @@ async def choose_age(update, context):
     if value in ranges:
         context.user_data["min_age"], context.user_data["max_age"] = ranges[value]
         context.user_data.pop("searching", None)
+        context.user_data["search_active"] = True
         db.reset_skips(update.effective_user.id)
 
         await update.message.reply_text(
@@ -728,6 +733,7 @@ async def custom_age_text(update, context):
     context.user_data["max_age"] = age
     context.user_data.pop("custom_age", None)
     context.user_data.pop("searching", None)
+    context.user_data["search_active"] = True
     db.reset_skips(update.effective_user.id)
 
     await update.message.reply_text(
@@ -740,6 +746,7 @@ async def custom_age_text(update, context):
 # ---------------- ЛАЙКИ, ВЗАИМНОСТЬ И CALLBACK ----------------
 
 async def likes_command(update, context):
+    clear_workflow_state(context)
     await remember_user(update)
     user_id = update.effective_user.id
     profiles = db.get_likes(user_id)
@@ -757,6 +764,7 @@ async def likes_command(update, context):
 
 
 async def matches_command(update, context):
+    clear_workflow_state(context)
     await remember_user(update)
     profiles = db.get_matches(update.effective_user.id)
     if not profiles:
@@ -774,6 +782,7 @@ async def matches_command(update, context):
 
 
 async def help_command(update, context):
+    clear_workflow_state(context)
     await update.effective_message.reply_text(
         "DUO ❤️ — знакомства и общение.\n\n"
         "👤 Создай свою анкету.\n"
@@ -786,17 +795,6 @@ async def help_command(update, context):
         "Сервис предназначен для пользователей 18+.",
         reply_markup=main_keyboard(),
     )
-async def premium_command(update, context):
-    await update.effective_message.reply_text(
-        "💎 DUO PREMIUM\n\n"
-        "Открой больше возможностей для знакомств!\n\n"
-        "✨ Дополнительные возможности\n"
-        "❤️ Больше внимания к твоей анкете\n"
-        "🔎 Расширенные функции поиска\n"
-        "💎 Особый статус Premium\n\n"
-        "Скоро здесь можно будет оформить подписку.",
-        reply_markup=main_keyboard(),
-    )
 
 async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
@@ -806,9 +804,16 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     data = query.data or ""
 
     if data == "search:again":
+        if not context.user_data.get("search_active"):
+            await query.message.reply_text("Этот поиск уже завершён. Открой «Смотреть анкеты» из меню.")
+            return
+        db.reset_skips(query.from_user.id)
         await show_candidate(query.message, query.from_user.id, context)
         return
     if data == "search:range":
+        if not context.user_data.get("search_active"):
+            await query.message.reply_text("Этот поиск уже завершён. Открой «Смотреть анкеты» из меню.")
+            return
         context.user_data["searching"] = True
         await query.message.reply_text(
             "Выбери новый возрастной диапазон:", reply_markup=age_keyboard()
@@ -821,6 +826,12 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     action, target_id = parts[1], int(parts[2])
     user_id = query.from_user.id
     if action not in ("like", "skip") or target_id == user_id:
+        return
+    if (
+        not context.user_data.get("search_active")
+        or context.user_data.get("current_candidate") != target_id
+    ):
+        await query.message.reply_text("Эта кнопка устарела. Открой актуальные анкеты через меню.")
         return
     target = db.get_profile(target_id)
     if not target:
@@ -854,17 +865,42 @@ async def handle_text(update, context):
 
     await remember_user(update)
 
-    if context.user_data.get("report_waiting_details"):
-        handled = await handle_report_details(update, context)
-        if handled:
-            return
-
     value = update.effective_message.text.strip()
     user_id = update.effective_user.id
+
+    # Navigation always wins over an unfinished form/search/report workflow.
+    navigation = {
+        "❤️ Начать знакомства": start_registration,
+        "❤️ Смотреть анкеты": search_command,
+        "👤 Моя анкета": profile_command,
+        "💌 Мои симпатии": likes_command,
+        "💕 Взаимные симпатии": matches_command,
+        "ℹ️ Помощь": help_command,
+    }
+    if value == "💎 VIP Lounge":
+        clear_workflow_state(context)
+        await vip_premium_command(update, context)
+        return
+    if value == "🔙 Главное меню":
+        clear_workflow_state(context)
+        await update.effective_message.reply_text(
+            "🏠 Главное меню VIP Lounge ❤️",
+            reply_markup=main_keyboard(),
+        )
+        return
+    if value in navigation:
+        clear_workflow_state(context)
+        await navigation[value](update, context)
+        return
 
     if value == "❌ Отмена":
         await cancel(update, context)
         return
+
+    if context.user_data.get("report_waiting_details"):
+        handled = await handle_report_details(update, context)
+        if handled:
+            return
 
     if context.user_data.get("registration") is not None:
         await registration_text(update, context)
@@ -880,42 +916,6 @@ async def handle_text(update, context):
 
     if context.user_data.get("searching"):
         await choose_age(update, context)
-        return
-
-    if value == "❤️ Начать знакомства":
-        await start_registration(update, context)
-        return
-
-    if value == "❤️ Смотреть анкеты":
-        await search_command(update, context)
-        return
-
-    if value == "👤 Моя анкета":
-        await profile_command(update, context)
-        return
-
-    if value == "💌 Мои симпатии":
-        await likes_command(update, context)
-        return
-
-    if value == "💕 Взаимные симпатии":
-        await matches_command(update, context)
-        return
-        
-    if value == "💎 DUO PREMIUM":
-        await premium_command(update, context)
-        return 
-
-    if value == "ℹ️ Помощь":
-        await help_command(update, context)
-        return
-
-    if value == "🔙 Главное меню":
-        clear_workflow_state(context)
-        await update.message.reply_text(
-            "🏠 Главное меню DUO ❤️",
-            reply_markup=main_keyboard(),
-        )
         return
 
     edit_fields = {
