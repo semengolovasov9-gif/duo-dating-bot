@@ -25,8 +25,8 @@ logger = logging.getLogger(__name__)
 
 
 # Настройки DUO Premium
-# 100 Stars — временная цена, её нужно согласовать перед запуском продаж.
-PREMIUM_PRICE_STARS = 100
+# VIP Lounge: 300 Telegram Stars за 30 дней.
+PREMIUM_PRICE_STARS = 300
 PREMIUM_DAYS = 30
 
 PREMIUM_PAYLOAD_PREFIX = "duo_premium_30d"
@@ -70,8 +70,7 @@ async def premium_command(
         "👑 DUO Premium\n\n"
         f"Стоимость: {PREMIUM_PRICE_STARS} ⭐\n"
         f"Срок действия: {PREMIUM_DAYS} дней\n\n"
-        "Подписка предоставляет доступ к дополнительным "
-        "возможностям DUO по мере их подключения.\n\n"
+        "Подписка даёт доступ в закрытую группу VIP Lounge на 30 дней.\n\n"
         "Оплата производится через Telegram Stars.\n"
         "Подписка не продлевается автоматически.",
         reply_markup=keyboard,
@@ -257,13 +256,26 @@ async def successful_payment_handler(
             )
 
             await message.reply_text(
-                "🎉 Оплата прошла успешно!\n\n"
-                "👑 DUO Premium активирован!\n"
-                f"Срок действия: {PREMIUM_DAYS} дней.\n"
-                f"Дата окончания: {expiry}\n\n"
-                "Подписка не продлевается автоматически.\n"
-                "Спасибо, что поддерживаешь DUO! ❤️"
+                "🎉 Оплата прошла успешно! VIP Lounge активирован на 30 дней."
             )
+            try:
+                from vip_access import send_vip_invite
+                await send_vip_invite(context.bot, user_id, expiry)
+            except Exception:
+                logger.exception("VIP invite could not be issued for user %s", user_id)
+                try:
+                    from vip_access import notify_admin
+                    await notify_admin(
+                        context.bot,
+                        f"⚠️ Оплата VIP Lounge получена, но ссылку выдать не удалось. "
+                        f"Пользователь: {user_id}. Проверь VIP_GROUP_ID и права бота."
+                    )
+                except Exception:
+                    logger.exception("Could not notify admin about failed VIP invite")
+                await message.reply_text(
+                    "Оплата подтверждена, но не удалось автоматически выдать ссылку. "
+                    "Я уже передал информацию администратору — повторно оплачивать не нужно."
+                )
 
         else:
             logger.warning(
