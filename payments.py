@@ -51,7 +51,7 @@ async def premium_command(
     keyboard = InlineKeyboardMarkup([
         [
             InlineKeyboardButton(
-                "👑 Купить VIP Lounge",
+                "💎 Купить DUO PREMIUM — 10 ⭐",
                 callback_data="buy_premium",
             )
         ]
@@ -66,7 +66,20 @@ async def premium_command(
         await update.effective_message.reply_text(
             "❤️ У тебя уже активен VIP Lounge!\n\n"
             f"Дата окончания: {expiry}\n\n"
-            "Можешь повторно получить приглашение или продлить подписку.",
+            "Можешь повторно получить ссылки на группу и канал или продлить подписку.",
+            reply_markup=keyboard,
+        )
+        return
+
+    if db.has_vip_channel_entitlement(user_id):
+        keyboard = InlineKeyboardMarkup([
+            [InlineKeyboardButton("🔗 Получить ссылку на канал", callback_data="vip_resend_invite")],
+            [InlineKeyboardButton("➕ Купить DUO PREMIUM — 10 ⭐", callback_data="buy_premium")],
+        ])
+        await update.effective_message.reply_text(
+            "📸 Постоянный доступ в канал «VIP Lounge | Анкеты» у тебя сохранён.\n"
+            "Доступ в группу VIP Lounge закончился вместе с подпиской.\n"
+            "Публикация анкеты в канале оплачивается отдельно.",
             reply_markup=keyboard,
         )
         return
@@ -339,7 +352,9 @@ async def terms_command(
         "5. Доступ в закрытую группу VIP Lounge выдаётся на 30 дней "
         "по персональной одноразовой ссылке.\n"
         "6. После окончания подписки доступ к группе отзывается.\n"
-        "7. Запрещены принуждение, шантаж и публикация "
+        "7. Доступ в канал «VIP Lounge | Анкеты» после покупки Premium постоянный. "
+        "Публикация анкеты оплачивается отдельно.\n"
+        "8. Запрещены принуждение, шантаж и публикация "
         "интимных материалов без согласия.\n"
         "9. По вопросам оплаты используй /paysupport."
     )
