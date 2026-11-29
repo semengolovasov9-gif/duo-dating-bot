@@ -107,6 +107,13 @@ def save_username(user_id, username):
             ON CONFLICT(user_id) DO UPDATE SET username=excluded.username""", (user_id,username or ""))
 
 
+def get_total_users():
+    """Return unique Telegram users who have interacted with DUO."""
+    with connect() as conn:
+        row = conn.execute("SELECT COUNT(*) AS total FROM telegram_users").fetchone()
+        return int(row["total"] or 0)
+
+
 def get_username(user_id):
     with connect() as conn:
         row=conn.execute("SELECT username FROM telegram_users WHERE user_id=?",(user_id,)).fetchone()
