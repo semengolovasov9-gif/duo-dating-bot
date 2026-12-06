@@ -20,6 +20,7 @@ from telegram.ext import (
 
 import database as db
 import listing_flow
+import giveaway
 from payments import premium_command as vip_premium_command
 from reports import (
     register_report_handlers,
@@ -45,6 +46,7 @@ def main_keyboard():
             ["💎 DUO PREMIUM — 10 ⭐"],
             ["🔗 VIP Lounge | Анкеты"],
             ["📝 Платная публикация анкеты"],
+            (["🎁 Розыгрыш 5 000 ₽"] if giveaway.is_open() else []),
             ["🛟 Поддержка", "ℹ️ Помощь"],
         ],
         resize_keyboard=True,
@@ -922,6 +924,9 @@ async def callback_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await query.answer()
     data = query.data or ""
 
+    if data == "giveaway:join":
+        await giveaway.giveaway_callback(update, context)
+        return
     if data == "profile:delete_cancel":
         await query.edit_message_text("Удаление отменено.")
         await query.message.reply_text("Главное меню DUO ❤️", reply_markup=main_keyboard())
@@ -1011,6 +1016,10 @@ async def handle_text(update, context):
         "📝 Подать анкету": listing_flow.start_listing,
         "📝 Платная публикация анкеты": listing_flow.start_listing,
     }
+    if value == "🎁 Розыгрыш 5 000 ₽":
+        clear_workflow_state(context)
+        await giveaway.show_giveaway(update, context)
+        return
     if value in ("🛟 Поддержка", "🛟 Написать в поддержку"):
         await start_support(update, context)
         return
@@ -1155,6 +1164,7 @@ def register_handlers(app: Application):
     app.add_handler(CommandHandler("help", help_command))
     app.add_handler(CommandHandler("listing", listing_flow.start_listing))
     app.add_handler(CommandHandler("reply", support_reply_command))
+    giveaway.register_giveaway_handlers(app)
     app.add_handler(MessageHandler(
         filters.PHOTO | filters.Document.ALL | filters.VIDEO | filters.VOICE |
         filters.AUDIO | filters.VIDEO_NOTE | filters.ANIMATION,
