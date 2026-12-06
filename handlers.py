@@ -39,18 +39,17 @@ EDIT_VALUE = "edit_value"
 # ---------------- КЛАВИАТУРЫ ----------------
 
 def main_keyboard():
-    return ReplyKeyboardMarkup(
-        [
-            ["👤 Моя анкета", "💘 Смотреть анкеты"],
-            ["❤️ Мои симпатии", "💕 Взаимные симпатии"],
-            ["💎 DUO PREMIUM — 10 ⭐"],
-            ["🔗 VIP Lounge | Анкеты"],
-            ["📝 Платная публикация анкеты"],
-            (["🎁 Розыгрыш 5 000 ₽"] if giveaway.is_open() else []),
-            ["🛟 Поддержка", "ℹ️ Помощь"],
-        ],
-        resize_keyboard=True,
-    )
+    rows = [
+        ["👤 Моя анкета", "💘 Смотреть анкеты"],
+        ["❤️ Мои симпатии", "💕 Взаимные симпатии"],
+        ["💎 DUO PREMIUM — 10 ⭐"],
+        ["🔗 VIP Lounge | Анкеты"],
+        ["📝 Платная публикация анкеты"],
+    ]
+    if giveaway.is_open():
+        rows.append(["🎁 Розыгрыш 5 000 ₽"])
+    rows.append(["🛟 Поддержка", "ℹ️ Помощь"])
+    return ReplyKeyboardMarkup(rows, resize_keyboard=True)
 
 
 def cancel_keyboard():
