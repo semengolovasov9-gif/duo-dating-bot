@@ -59,6 +59,9 @@ def init_db():
             reason TEXT NOT NULL, details TEXT NOT NULL DEFAULT '',
             status TEXT NOT NULL DEFAULT 'new', created_at TEXT NOT NULL)""")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status, created_at)")
+        conn.execute("""CREATE TABLE IF NOT EXISTS giveaway_entries (
+            user_id INTEGER PRIMARY KEY, created_at TEXT NOT NULL
+        )""")
         conn.execute("""CREATE TABLE IF NOT EXISTS listing_drafts (
             user_id INTEGER PRIMARY KEY, name TEXT NOT NULL, age INTEGER NOT NULL,
             city TEXT NOT NULL, gender TEXT NOT NULL, seeking TEXT NOT NULL,
@@ -237,3 +240,19 @@ def delete_profile(user_id):
         conn.execute("DELETE FROM reports WHERE reporter_id=? OR target_id=?", (user_id,user_id))
         conn.execute("DELETE FROM telegram_users WHERE user_id=?", (user_id,))
         conn.execute("DELETE FROM profiles WHERE user_id=?", (user_id,))
+
+
+def add_giveaway_entry(user_id):
+    """Add a participant once; the primary key prevents duplicate entries."""
+    with connect() as conn:
+        cursor = conn.execute(
+            "INSERT OR IGNORE INTO giveaway_entries(user_id, created_at) VALUES(?, ?)",
+            (user_id, datetime.now(timezone.utc).isoformat()),
+        )
+        return cursor.rowcount == 1
+
+
+def count_giveaway_entries():
+    with connect() as conn:
+        row = conn.execute("SELECT COUNT(*) AS total FROM giveaway_entries").fetchone()
+        return int(row["total"])
