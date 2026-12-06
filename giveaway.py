@@ -1,5 +1,3 @@
-import csv
-import io
 import os
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -102,7 +100,6 @@ async def register_participant(message, bot, user_id):
 
 async def giveaway_callback(update, context):
     query = update.callback_query
-    await query.answer()
     await register_participant(query.message, context.bot, query.from_user.id)
 
 
